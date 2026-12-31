@@ -124,8 +124,8 @@ function ordersList_(context, payload) {
   if (fromDate > toDate) throw appError_("VALIDATION_ERROR", "Tanggal awal tidak boleh melebihi tanggal akhir.");
   const outlets = dbReadObjects_("Outlets");
   const products = dbReadObjects_("Products");
-  const lines = dbReadObjects_("CustomerOrderLines");
-  return dbReadObjects_("CustomerOrders").filter(function (order) {
+  const lines = opReadCommitted_("CustomerOrderLines");
+  return opReadCommitted_("CustomerOrders").filter(function (order) {
     if (!orderCanAccess_(context, order)) return false;
     if (outletId && String(order.outlet_id) !== outletId) return false;
     const date = String(order.requested_at || "").slice(0, 10);
@@ -207,7 +207,7 @@ function ordersCancel_(context, payload, request) {
     if (String(order.supplier_production_status) === "MADE" || String(order.status) === "SUPPLIER_MADE") {
       throw appError_("ORDER_CANNOT_CANCEL", "Pesanan tidak dapat dibatalkan karena supplier sudah membuat barang.");
     }
-    const lines = dbReadObjects_("CustomerOrderLines").filter(function (row) { return String(row.order_id) === orderId; });
+    const lines = opReadCommitted_("CustomerOrderLines").filter(function (row) { return String(row.order_id) === orderId; });
     const needsSupplierConfirmation = lines.some(function (row) { return String(row.fulfillment_source) === "OWNER_SUPPLIED" && String(row.supplier_id || ""); });
     if (needsSupplierConfirmation && confirmation !== "CONFIRMED") {
       throw appError_("SUPPLIER_CONFIRMATION_REQUIRED", "Pembatalan pesanan Owner-supplied harus menunggu konfirmasi supplier. Catat konfirmasi sebelum membatalkan.");
