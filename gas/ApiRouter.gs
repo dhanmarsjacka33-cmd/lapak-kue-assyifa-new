@@ -90,6 +90,7 @@ function routeRequest_(request) {
   if (action === "supplierPayments.create") return financeSupplierPaymentsCreate_(context, request.payload || {}, request);
   if (action === "cash.movement.create") return financeCashMovementCreate_(context, request.payload || {}, request);
   if (action === "cash.summary.get") return financeCashSummaryGet_(context, request.payload || {});
+  if (action === "payroll.requests.list") return payrollRequestsList_(context, request.payload || {});
   if (action === "cashAdvance.request") return payrollCashAdvanceRequest_(context, request.payload || {}, request);
   if (action === "cashAdvance.review") return payrollCashAdvanceReview_(context, request.payload || {});
   if (action === "cashAdvance.decide") return payrollCashAdvanceDecide_(context, request.payload || {}, request);
@@ -98,6 +99,7 @@ function routeRequest_(request) {
   if (action === "earnings.adjust") return payrollEarningsAdjust_(context, request.payload || {}, request);
   if (action === "earnings.withdrawal.request") return payrollWithdrawalRequest_(context, request.payload || {}, request);
   if (action === "earnings.withdrawal.pay") return payrollWithdrawalPay_(context, request.payload || {}, request);
+  if (action === "earnings.withdrawal.reject") return payrollWithdrawalReject_(context, request.payload || {}, request);
   if (action === "dashboard.summary.get") return financeDashboardSummary_(context, request.payload || {});
 
   throw appError_("FEATURE_NOT_READY", "Fitur ini belum diaktifkan. Fondasi autentikasi dan database sedang diuji terlebih dahulu.");
