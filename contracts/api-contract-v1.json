@@ -115,6 +115,18 @@
       "returns": "password changed; other sessions revoked by policy"
     },
     {
+      "action": "operations.status.get",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": false,
+      "payload": {
+        "requestId": "string"
+      },
+      "returns": "status and committed result for a previous operation owned by the caller"
+    },
+    {
       "action": "app.bootstrap",
       "roles": [
         "ADMIN",
