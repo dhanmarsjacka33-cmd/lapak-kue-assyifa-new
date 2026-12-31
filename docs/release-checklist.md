@@ -14,8 +14,7 @@ Status setiap item harus dibuktikan pada lingkungan yang dituju. Test lokal/CI t
 ## 2. Database dan backup
 
 - [ ] `SPREADSHEET_ID` diverifikasi karakter demi karakter.
-- [ ] Backup/copy database dibuat sebelum migrasi.
-- [ ] Backup dapat dibuka dan prosedur restore diuji pada salinan lain.
+- [ ] Kondisi isi database diverifikasi. Untuk database yang benar-benar kosong dari data operasional, backup bukan prasyarat migrasi; untuk database yang memuat data penting, backup wajib dibuat dan diuji.
 - [ ] `healthCheckManually_()` dijalankan terlebih dahulu dan hasilnya disimpan.
 - [ ] `dbMigrateSchemaManually_()` hanya dijalankan setelah hasil preflight dipahami.
 - [ ] Health check sesudah migrasi menunjukkan 38 tabel/382 kolom dan schema version 1.2.5.
