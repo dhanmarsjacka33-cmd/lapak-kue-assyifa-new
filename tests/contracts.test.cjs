@@ -98,6 +98,32 @@ test('GAS schema and API router are generated/present and schema matches JSON co
   assert.ok(router.includes('FEATURE_NOT_READY'));
 });
 
+test('frontend mutation guard and persisted pending marker match the API contract', () => {
+  const app = fs.readFileSync(path.join(root, 'frontend/js/app.js'), 'utf8');
+  const declaration = app.match(/const MUTATING_ACTIONS = new Set\((\[[\s\S]*?\])\);/);
+  assert.ok(declaration, 'frontend must explicitly identify mutating API actions');
+  const frontendMutations = JSON.parse(declaration[1]).sort();
+  const contractMutations = contract.actions.filter((action) => action.mutating).map((action) => action.action).sort();
+  assert.deepEqual(frontendMutations, contractMutations);
+
+  assert.ok(app.includes('PENDING_OPERATION_KEY_PREFIX'));
+  assert.ok(app.includes('restorePendingOperation(state.user.userId)'));
+  assert.ok(app.includes('PENDING_OPERATION_UNRESOLVED'));
+  assert.ok(app.includes('isSamePendingRetry'));
+  assert.ok(app.includes('clearPendingOperation()'));
+  assert.ok(app.includes('payload: null'));
+  assert.ok(app.includes('state.pendingOperation.payload'));
+
+  const persistStart = app.indexOf('function persistPendingOperation(pending)');
+  const persistEnd = app.indexOf('function clearPendingOperation()', persistStart);
+  assert.ok(persistStart >= 0 && persistEnd > persistStart);
+  const persistFunction = app.slice(persistStart, persistEnd);
+  assert.ok(persistFunction.includes('requestId: pending.requestId'));
+  assert.ok(persistFunction.includes('action: pending.action'));
+  assert.ok(persistFunction.includes('userId: pending.userId'));
+  assert.ok(!persistFunction.includes('payload: pending.payload'), 'sensitive transaction payload must stay in memory only');
+});
+
 test('Admin recovery UI is wired to the read-only paginated API', () => {
   const index = fs.readFileSync(path.join(root, 'frontend/index.html'), 'utf8');
   const app = fs.readFileSync(path.join(root, 'frontend/js/app.js'), 'utf8');
