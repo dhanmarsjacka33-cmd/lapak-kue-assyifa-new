@@ -311,6 +311,27 @@ test('frontend CSS includes accessible focus states and mobile touch target sizi
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
 });
 
+test('daily report submit uses the outlet and date selected in the closing form', () => {
+  const app = read('frontend/js/app.js');
+  const start = app.indexOf('  function applyClosingFormContext(form) {');
+  const end = app.indexOf('\n  function syncClosingSourceRow(', start);
+  assert.ok(start >= 0 && end > start, 'closing context helper must exist');
+  const context = { state: { selectedOutletId: 'old-outlet', businessDate: '2026-01-01' } };
+  vm.runInNewContext(app.slice(start, end) + '\nthis.applyClosingFormContext = applyClosingFormContext;', context);
+
+  const values = { outletId: 'selected-outlet', businessDate: '2026-12-31' };
+  const form = { querySelector(selector) {
+    if (selector === '[name="outletId"]') return { value: values.outletId };
+    if (selector === '[name="businessDate"]') return { value: values.businessDate };
+    return null;
+  } };
+  const result = context.applyClosingFormContext(form);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), values);
+  assert.equal(context.state.selectedOutletId, 'selected-outlet');
+  assert.equal(context.state.businessDate, '2026-12-31');
+  assert.match(app, /const closingContext = applyClosingFormContext\(\$\("#closingForm"\)\);\s*await apiCall\("dailyReport\.submit", closingContext\)/);
+});
+
 test('closing inventory keeps return quantities inside remaining stock and disables return when carrying', () => {
   const app = read('frontend/js/app.js');
   const start = app.indexOf('  function syncClosingSourceRow(row) {');
