@@ -83,6 +83,16 @@ test('frontend never hardcodes a database ID or secrets', () => {
   assert.ok(!frontend.toLowerCase().includes('password_hash'));
 });
 
+test('pending transaction state survives status lookup until the same request resolves', () => {
+  const app = fs.readFileSync(path.join(root, 'frontend/js/app.js'), 'utf8');
+  assert.match(app, /state\.pendingOperation\.action === action/);
+  assert.match(app, /state\.pendingOperation\.requestId === requestId/);
+  assert.match(app, /status\.status === "FAILED_VALIDATION"/);
+  assert.match(app, /status\.validationFailed/);
+  assert.match(app, /operations\.status\.get/);
+  assert.match(app, /state\.pendingOperation = null/);
+});
+
 test('bridge supports nested HtmlService frames with exact-origin messaging', () => {
   const bridge = fs.readFileSync(path.join(root, 'gas/Bridge.html'), 'utf8');
   const parent = fs.readFileSync(path.join(root, 'frontend/js/bridge-client.js'), 'utf8');
