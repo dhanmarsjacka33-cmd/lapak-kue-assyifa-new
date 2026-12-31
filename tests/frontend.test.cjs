@@ -92,6 +92,7 @@ function makeApiCallHarness(request) {
   const context = {
     state,
     $: () => logoutButton,
+    handleSessionAuthError: () => false,
     MUTATING_ACTIONS: new Set(['auth.login', 'auth.logout', 'sales.draft.save', 'orders.create', 'operations.status.get']),
     TRANSACTION_ACTIONS: new Set(['sales.draft.save', 'orders.create']),
     createRequestId: () => 'request-' + (++nextRequestId),
