@@ -12,6 +12,16 @@ function userSafe_(user) {
   };
 }
 
+function authEmployeeIsActive_(user, forceFresh) {
+  if (String(user.role) !== "EMPLOYEE") return true;
+  if (!user.employee_id) return false;
+  const find = forceFresh && typeof dbFindFreshOne_ === "function" ? dbFindFreshOne_ : dbFindOne_;
+  return Boolean(find("Employees", function (row) {
+    return String(row.employee_id) === String(user.employee_id) &&
+      String(row.employment_status) === "ACTIVE";
+  }));
+}
+
 function loginThrottleKey_(loginIdentifier) { return "login:" + sha256Hex_(normalizeLogin_(loginIdentifier)); }
 
 function authReserveLoginAttempt_(cache, throttleKey) {
@@ -48,6 +58,7 @@ function authLogin_(payload, requestId) {
 
   const user = dbFindOne_("Users", function (row) { return normalizeLogin_(row.login_identifier) === login; });
   const valid = user && isTrue_(user.is_active) && user.auth_provider === "PASSWORD" &&
+    authEmployeeIsActive_(user, false) &&
     verifyPassword_(password, user.password_salt, user.password_hash);
   if (!valid) throw appError_("UNAUTHENTICATED", "Email/username atau password tidak cocok.");
 
@@ -62,6 +73,7 @@ function authLogin_(payload, requestId) {
       return normalizeLogin_(row.login_identifier) === login;
     });
     if (!latestUser || !isTrue_(latestUser.is_active) || latestUser.auth_provider !== "PASSWORD" ||
+        !authEmployeeIsActive_(latestUser, true) ||
         !constantTimeEqual_(String(latestUser.password_hash || ""), String(user.password_hash || "")) ||
         !constantTimeEqual_(String(latestUser.password_salt || ""), String(user.password_salt || ""))) {
       throw appError_("UNAUTHENTICATED", "Email/username atau password tidak cocok.");
@@ -125,7 +137,9 @@ function activeSession_(token) {
   }
   const user = dbFindOne_("Users", function (row) { return String(row.user_id) === String(session.user_id); });
   if (!user) throw appError_("UNAUTHENTICATED", "Akun tidak ditemukan.");
-  if (!isTrue_(user.is_active)) throw appError_("ACCOUNT_DISABLED", "Akun ini sudah dinonaktifkan. Hubungi Admin.");
+  if (!isTrue_(user.is_active) || !authEmployeeIsActive_(user, false)) {
+    throw appError_("ACCOUNT_DISABLED", "Akun ini sudah dinonaktifkan. Hubungi Admin.");
+  }
   return { session: session, user: user };
 }
 
@@ -203,7 +217,7 @@ function authChangePassword_(context, payload, requestId) {
     const latestUser = dbFindFreshOne_("Users", function (row) {
       return String(row.user_id) === String(context.user.user_id);
     });
-    if (!latestUser || !isTrue_(latestUser.is_active)) throw appError_("ACCOUNT_DISABLED", "Akun ini sudah dinonaktifkan.");
+    if (!latestUser || !isTrue_(latestUser.is_active) || !authEmployeeIsActive_(latestUser, true)) throw appError_("ACCOUNT_DISABLED", "Akun ini sudah dinonaktifkan.");
     if (!constantTimeEqual_(String(latestUser.password_hash || ""), originalHash) ||
         !constantTimeEqual_(String(latestUser.password_salt || ""), originalSalt)) {
       throw appError_("PASSWORD_CHANGED", "Password akun sudah berubah pada sesi lain. Login kembali sebelum mencoba lagi.");
