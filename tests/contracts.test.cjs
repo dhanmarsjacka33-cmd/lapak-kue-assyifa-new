@@ -95,7 +95,9 @@ test('GAS schema and API router are generated/present and schema matches JSON co
   assert.equal(JSON.stringify(generatedSchema), JSON.stringify(schema));
   for (const action of contract.actions) assert.ok(apiActions.includes(JSON.stringify(action.action)), `GAS action missing: ${action.action}`);
   assert.ok(router.includes('function bridgeDispatch(request)'));
-  assert.ok(router.includes('FEATURE_NOT_READY'));
+  assert.ok(router.includes('BACKEND_ROUTE_MISSING'));
+  assert.ok(router.includes('action: action'));
+  assert.ok(router.includes('appVersion: APP_CONFIG.APP_VERSION'));
 });
 
 test('frontend mutation guard and persisted pending marker match the API contract', () => {
