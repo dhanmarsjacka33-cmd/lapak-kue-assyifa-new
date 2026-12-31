@@ -6,5 +6,6 @@ window.APP_CONFIG = Object.freeze({
     "https://script.googleusercontent.com"
   ],
   REQUEST_TIMEOUT_MS: 90000,
-  PROTOCOL_VERSION: 1
+  PROTOCOL_VERSION: 1,
+  REQUIRED_BACKEND_VERSION: "0.5.4"
 });
