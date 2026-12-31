@@ -1054,7 +1054,7 @@
       '</div>' +
       '<div class="module-card"><h4>Pengeluaran operasional</h4><form id="expenseForm" class="module-form">' +
       '<div class="field"><label>Kategori</label><select name="categoryId" required>' + (categories.categories || []).map((item) => '<option value="' + escapeHtml(item.categoryId) + '">' + escapeHtml(item.name) + '</option>').join("") + '</select></div>' +
-      '<div class="inline-fields"><div class="field"><label>Nominal</label><input name="amount" type="number" min="1" step="1" required></div><div class="field"><label>Dibayar dari</label><select name="paidFrom"><option value="OUTLET_WALLET">Dompet lapak</option><option value="CENTRAL_CASH">Kas pusat</option></select></div></div>' +
+      '<div class="inline-fields"><div class="field"><label>Nominal</label><input name="amount" type="number" min="1" step="1" required></div><div class="field"><label>Dibayar dari</label><select name="paidFrom"><option value="OUTLET_WALLET">Dompet lapak</option><option value="CENTRAL_CASH">Kas pusat</option><option value="BANK">Rekening bank (transfer)</option></select></div></div>' +
       '<div class="field"><label>Keterangan</label><input name="note" required></div><button class="button button-primary" type="submit">Simpan pengeluaran</button></form></div>' + moduleMessageHtml();
     $("#financeContextForm").addEventListener("submit", (event) => {
       event.preventDefault(); state.selectedOutletId = event.currentTarget.querySelector('[name="outletId"]').value; renderAdminFinance(root);
