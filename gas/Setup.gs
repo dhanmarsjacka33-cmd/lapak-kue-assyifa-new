@@ -37,6 +37,8 @@ function setupFirstAdminManually_() {
   if (!lock.tryLock(15000)) throw appError_("LOCK_TIMEOUT", "Database sedang digunakan. Ulangi setup Admin.");
   let userId = "";
   try {
+    const existingAdmin = dbFindOne_("Users", function (row) { return String(row.role) === "ADMIN"; });
+    if (existingAdmin) throw appError_("SETUP_ALREADY_DONE", "Akun Admin sudah pernah dibuat. Setup Admin pertama tidak dapat dijalankan kembali.");
     const existing = dbFindOne_("Users", function (row) { return normalizeLogin_(row.login_identifier) === login; });
     if (existing) throw appError_("SETUP_ALREADY_DONE", "Akun dengan login tersebut sudah ada. Setup Admin pertama dihentikan.");
 
