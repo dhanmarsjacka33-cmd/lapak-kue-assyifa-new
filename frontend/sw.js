@@ -1,5 +1,5 @@
 "use strict";
-const CACHE_NAME = "lapak-kue-assyifa-shell-v0.5.3";
+const CACHE_NAME = "lapak-kue-assyifa-shell-v0.5.4";
 const SHELL = ["./", "./index.html", "./styles.css", "./js/config.js", "./js/bridge-client.js", "./js/api-client.js", "./js/app.js", "./manifest.webmanifest", "./assets/icon.svg"];
 const SHELL_PATHS = new Set(SHELL.map((path) => new URL(path, self.location.href).pathname));
 self.addEventListener("install", (event) => event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting())));
