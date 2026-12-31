@@ -1,0 +1,319 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const crypto = require('node:crypto');
+
+const root = path.resolve(__dirname, '..');
+
+function readSource(relativePath) {
+  return fs.readFileSync(path.join(root, relativePath), 'utf8');
+}
+
+function createSheet(name, initialRows) {
+  const cells = (initialRows || []).map((row) => row.slice());
+  let writeCount = 0;
+
+  function ensureCell(row, column) {
+    while (cells.length < row) cells.push([]);
+    while (cells[row - 1].length < column) cells[row - 1].push('');
+  }
+
+  return {
+    name,
+    getLastRow() {
+      for (let i = cells.length - 1; i >= 0; i -= 1) {
+        if (cells[i].some((value) => value !== '' && value !== null && value !== undefined)) return i + 1;
+      }
+      return 0;
+    },
+    getLastColumn() {
+      let last = 0;
+      cells.forEach((row) => row.forEach((value, index) => {
+        if (value !== '' && value !== null && value !== undefined) last = Math.max(last, index + 1);
+      }));
+      return last;
+    },
+    getRange(row, column, numRows, numColumns) {
+      return {
+        getValues() {
+          const output = [];
+          for (let r = 0; r < numRows; r += 1) {
+            const values = [];
+            for (let c = 0; c < numColumns; c += 1) {
+              values.push((cells[row + r - 1] || [])[column + c - 1] ?? '');
+            }
+            output.push(values);
+          }
+          return output;
+        },
+        setValues(values) {
+          values.forEach((line, r) => line.forEach((value, c) => {
+            ensureCell(row + r, column + c);
+            cells[row + r - 1][column + c - 1] = value;
+          }));
+          writeCount += 1;
+          return this;
+        },
+        setFontWeight() { return this; },
+        setBackground() { return this; },
+        setFontColor() { return this; }
+      };
+    },
+    setFrozenRows() {},
+    autoResizeColumns() {},
+    snapshot() { return cells.map((row) => row.slice()); },
+    getWriteCount() { return writeCount; }
+  };
+}
+
+function createMigrationHarness(schema, initialSheets) {
+  const sheets = new Map();
+  (initialSheets || []).forEach((sheet) => sheets.set(sheet.name, sheet));
+  const properties = {};
+  let idCounter = 0;
+  const ss = {
+    getSheetByName(name) { return sheets.get(name) || null; },
+    insertSheet(name) {
+      if (sheets.has(name)) throw new Error('Sheet already exists: ' + name);
+      const sheet = createSheet(name, []);
+      sheets.set(name, sheet);
+      return sheet;
+    },
+    getSheets() { return Array.from(sheets.values()); },
+    getUrl() { return 'https://docs.google.com/spreadsheets/d/test/edit'; }
+  };
+
+  const context = {
+    DB_SCHEMA: schema,
+    DB_RUNTIME_CACHE_: { spreadsheet: null, tables: {} },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
+    dbSpreadsheet_: () => ss,
+    appError_: (code, message) => Object.assign(new Error(message), { appCode: code }),
+    getProperty_: (key, fallback) => Object.prototype.hasOwnProperty.call(properties, key) ? properties[key] : fallback,
+    PropertiesService: { getScriptProperties: () => ({
+      setProperty: (key, value) => { properties[key] = String(value); },
+      getProperty: (key) => Object.prototype.hasOwnProperty.call(properties, key) ? properties[key] : null
+    }) },
+    Utilities: { getUuid: () => 'test-id-' + (++idCounter) },
+    Logger: { log() {} },
+    isTrue_: (value) => value === true || String(value).toUpperCase() === 'TRUE' || String(value) === '1',
+    dbNewId_: () => 'new-id-' + (++idCounter)
+  };
+
+  context.dbReadObjects_ = (tableName) => {
+    const table = schema.tables.find((item) => item.name === tableName);
+    const sheet = ss.getSheetByName(tableName);
+    if (!table || !sheet || sheet.getLastRow() < 2) return [];
+    const headers = table.columns.map((column) => column.name);
+    const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).getValues();
+    return values.filter((row) => row.some((value) => value !== '' && value !== null)).map((row) => {
+      const record = {};
+      headers.forEach((header, index) => { record[header] = row[index]; });
+      return record;
+    });
+  };
+  context.dbAppendObjects_ = (tableName, records) => {
+    const table = schema.tables.find((item) => item.name === tableName);
+    const sheet = ss.getSheetByName(tableName);
+    if (!table || !sheet) throw new Error('Missing table ' + tableName);
+    const headers = table.columns.map((column) => column.name);
+    const start = sheet.getLastRow() + 1;
+    sheet.getRange(start, 1, records.length, headers.length).setValues(records.map((record) =>
+      headers.map((header) => record[header] === undefined || record[header] === null ? '' : record[header])
+    ));
+    return records.length;
+  };
+  context.dbFindOne_ = (tableName, predicate) => context.dbReadObjects_(tableName).find(predicate) || null;
+
+  vm.runInNewContext(readSource('gas/DbMigration.gs'), context);
+  return { context, ss, sheets, properties };
+}
+
+function createJournalHarness(initialRows) {
+  let context;
+  const rows = { RequestIdempotency: (initialRows || []).map((row) => Object.assign({}, row)) };
+  const lockState = { acquired: 0, released: 0 };
+  context = {
+    APP_CONFIG: { LOCK_WAIT_MS: 5000 },
+    LockService: { getScriptLock: () => ({
+      tryLock: () => { lockState.acquired += 1; return true; },
+      releaseLock: () => { lockState.released += 1; }
+    }) },
+    sha256Hex_: (value) => crypto.createHash('sha256').update(String(value)).digest('hex'),
+    serverTimeIso_: () => '2026-12-31T12:00:00+07:00',
+    appError_: (code, message, retryable) => Object.assign(new Error(message), { appCode: code, retryable: Boolean(retryable) }),
+    dbFindOne_: (table, predicate) => (rows[table] || []).find(predicate) || null,
+    dbReadObjects_: (table) => (rows[table] || []).map((row) => Object.assign({}, row))
+  };
+  context.dbAppendObjects_ = (table, records) => {
+    if (!rows[table]) rows[table] = [];
+    records.forEach((record) => rows[table].push(Object.assign({}, record)));
+    if (context.CURRENT_OPERATION_WRITE_TRACKER_) context.CURRENT_OPERATION_WRITE_TRACKER_.writeStarted = true;
+    return records.length;
+  };
+  context.dbUpdateByKey_ = (table, key, value, patch) => {
+    const row = (rows[table] || []).find((item) => String(item[key]) === String(value));
+    if (!row) return false;
+    Object.assign(row, patch);
+    if (context.CURRENT_OPERATION_WRITE_TRACKER_) context.CURRENT_OPERATION_WRITE_TRACKER_.writeStarted = true;
+    return true;
+  };
+  vm.runInNewContext(readSource('gas/OperationJournal.gs'), context);
+  return { context, rows, lockState };
+}
+
+test('schema migration preflights every sheet before making any change', () => {
+  const schema = { version: '1.2.5', tables: [
+    { name: 'First', columns: [{ name: 'id' }, { name: 'new_field' }] },
+    { name: 'Second', columns: [{ name: 'wrong_id' }] }
+  ] };
+  const first = createSheet('First', [['id'], ['KEEP-ME']]);
+  const second = createSheet('Second', [['different_id'], ['UNCHANGED']]);
+  const harness = createMigrationHarness(schema, [first, second]);
+
+  assert.throws(() => harness.context.dbMigrateSchemaManually_(), (error) => error.appCode === 'SCHEMA_MISMATCH');
+  assert.deepEqual(first.snapshot(), [['id'], ['KEEP-ME']]);
+  assert.deepEqual(second.snapshot(), [['different_id'], ['UNCHANGED']]);
+  assert.equal(first.getWriteCount(), 0, 'a valid prefix must not be extended before all tables pass preflight');
+});
+
+test('schema migration rejects blank header gaps and data without a header', () => {
+  const schema = { version: '1', tables: [{ name: 'Records', columns: [{ name: 'id' }, { name: 'middle' }, { name: 'tail' }] }] };
+  const gapped = createSheet('Records', [['id', '', 'tail'], ['R-1', 'value', 'kept']]);
+  const gapHarness = createMigrationHarness(schema, [gapped]);
+  assert.throws(() => gapHarness.context.dbMigrateSchemaManually_(), (error) => error.appCode === 'SCHEMA_MISMATCH');
+  assert.deepEqual(gapped.snapshot(), [['id', '', 'tail'], ['R-1', 'value', 'kept']]);
+
+  const unheaded = createSheet('Records', [[''], ['DO-NOT-OVERWRITE']]);
+  const dataHarness = createMigrationHarness(schema, [unheaded]);
+  assert.throws(() => dataHarness.context.dbMigrateSchemaManually_(), (error) => error.appCode === 'SCHEMA_HEADER_MISSING');
+  assert.deepEqual(unheaded.snapshot(), [[''], ['DO-NOT-OVERWRITE']]);
+});
+
+test('schema migration appends only missing headers, preserves rows, and is repeatable', () => {
+  const schema = { version: '1.2.5', tables: [
+    { name: 'Records', columns: [{ name: 'id' }, { name: 'extra' }] },
+    { name: 'ExpenseCategories', columns: [{ name: 'expense_category_id' }, { name: 'category_name' }, { name: 'is_active' }] },
+    { name: 'MoneyAccounts', columns: [{ name: 'money_account_id' }, { name: 'account_name' }, { name: 'account_type' }, { name: 'outlet_id' }, { name: 'is_active' }] }
+  ] };
+  const records = createSheet('Records', [['id'], ['ROW-1']]);
+  const harness = createMigrationHarness(schema, [records]);
+
+  const first = harness.context.dbMigrateSchemaManually_();
+  assert.equal(first.status, 'OK');
+  assert.deepEqual(records.snapshot(), [['id', 'extra'], ['ROW-1', '']]);
+  assert.equal(harness.context.dbReadObjects_('ExpenseCategories').length, 6);
+  assert.equal(harness.context.dbReadObjects_('MoneyAccounts').length, 2);
+  assert.equal(harness.context.dbSchemaInspection_().ok, true);
+
+  const second = harness.context.dbMigrateSchemaManually_();
+  assert.equal(second.createdSheets.length, 0);
+  assert.equal(second.addedColumns.length, 0);
+  assert.equal(second.expenseCategoriesAdded, 0);
+  assert.equal(second.moneyAccountsAdded, 0);
+  assert.deepEqual(records.snapshot(), [['id', 'extra'], ['ROW-1', '']]);
+});
+
+test('health check is read-only and does not invoke schema migration', () => {
+  const source = readSource('gas/Setup.gs');
+  const start = source.indexOf('function healthCheckManually_()');
+  const block = source.slice(start);
+  assert.ok(start >= 0);
+  assert.ok(block.includes('dbSchemaInspection_()'));
+  assert.ok(!block.includes('dbEnsureSchema_()'));
+  assert.ok(!block.includes('dbMigrateSchemaManually_()'));
+});
+
+test('idempotent write commits once and returns the original result on safe replay', () => {
+  const harness = createJournalHarness();
+  const request = { requestId: 'request-0001', action: 'records.save', payload: { value: 7 } };
+  const user = { user_id: 'user-1' };
+  let executions = 0;
+  const first = harness.context.runIdempotentWrite_(request, user, (requestId) => {
+    executions += 1;
+    harness.context.dbAppendObjects_('Records', [{ value: 7, request_id: requestId }]);
+    return { savedId: 'row-1' };
+  });
+  const replay = harness.context.runIdempotentWrite_(request, user, () => {
+    executions += 1;
+    return { savedId: 'duplicate' };
+  });
+
+  assert.equal(first.savedId, 'row-1');
+  assert.equal(replay.savedId, 'row-1');
+  assert.equal(executions, 1);
+  assert.equal(harness.rows.Records.length, 1);
+  assert.equal(harness.rows.RequestIdempotency[0].status, 'COMMITTED');
+  assert.equal(harness.lockState.acquired, 2);
+  assert.equal(harness.lockState.released, 2);
+});
+
+test('idempotency rejects request ID reuse with a different payload or user', () => {
+  const harness = createJournalHarness();
+  const request = { requestId: 'request-0002', action: 'records.save', payload: { value: 1 } };
+  harness.context.runIdempotentWrite_(request, { user_id: 'user-1' }, () => ({ ok: true }));
+
+  assert.throws(
+    () => harness.context.runIdempotentWrite_({ requestId: 'request-0002', action: 'records.save', payload: { value: 2 } }, { user_id: 'user-1' }, () => ({})),
+    (error) => error.appCode === 'IDEMPOTENCY_CONFLICT'
+  );
+  assert.throws(
+    () => harness.context.runIdempotentWrite_(request, { user_id: 'user-2' }, () => ({})),
+    (error) => error.appCode === 'IDEMPOTENCY_CONFLICT'
+  );
+});
+
+test('validation failures are distinguished from uncertain partial writes', () => {
+  const validation = createJournalHarness();
+  assert.throws(
+    () => validation.context.runIdempotentWrite_({ requestId: 'request-0003', action: 'records.save', payload: {} }, { user_id: 'user-1' }, () => {
+      throw validation.context.appError_('VALIDATION_ERROR', 'Invalid form');
+    }),
+    (error) => error.appCode === 'VALIDATION_ERROR'
+  );
+  assert.equal(validation.rows.RequestIdempotency[0].status, 'FAILED_VALIDATION');
+  assert.equal(validation.rows.Records, undefined);
+
+  const partial = createJournalHarness();
+  assert.throws(
+    () => partial.context.runIdempotentWrite_({ requestId: 'request-0004', action: 'records.save', payload: {} }, { user_id: 'user-1' }, (requestId) => {
+      partial.context.dbAppendObjects_('Records', [{ request_id: requestId }]);
+      throw new Error('simulated write interruption');
+    }),
+    (error) => error.message === 'simulated write interruption'
+  );
+  assert.equal(partial.rows.RequestIdempotency[0].status, 'FAILED_RECOVERY');
+  assert.equal(partial.context.operationIsCommitted_('request-0004'), false);
+});
+
+test('a PREPARED request is never executed twice automatically', () => {
+  const harness = createJournalHarness([{
+    request_id: 'request-0005', user_id: 'user-1', action: 'records.save',
+    payload_hash: crypto.createHash('sha256').update('{"action":"records.save","payload":{}}').digest('hex'),
+    status: 'PREPARED', result_json: ''
+  }]);
+  assert.throws(
+    () => harness.context.runIdempotentWrite_({ requestId: 'request-0005', action: 'records.save', payload: {} }, { user_id: 'user-1' }, () => {
+      throw new Error('must not execute');
+    }),
+    (error) => error.appCode === 'REQUEST_IN_PROGRESS'
+  );
+});
+
+test('origin allowlist refuses an empty or insecure configuration', () => {
+  const source = readSource('gas/Config.gs');
+  function loadOrigins(raw) {
+    const context = {
+      PropertiesService: { getScriptProperties: () => ({ getProperty: () => raw }) },
+      appError_: (code, message) => Object.assign(new Error(message), { appCode: code })
+    };
+    vm.runInNewContext(source, context);
+    return context.appOrigins();
+  }
+  assert.throws(() => loadOrigins(''), (error) => error.appCode === 'CONFIG_ERROR');
+  assert.throws(() => loadOrigins('http://example.com'), (error) => error.appCode === 'CONFIG_ERROR');
+  assert.throws(() => loadOrigins('*'), (error) => error.appCode === 'CONFIG_ERROR');
+  assert.deepEqual(loadOrigins('https://example.github.io https://example.github.io'), ['https://example.github.io']);
+});
