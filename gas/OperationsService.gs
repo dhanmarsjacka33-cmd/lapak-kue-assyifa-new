@@ -864,3 +864,110 @@ function opReportsSupplierGet_(context, payload) {
     payableBalance: payable.reduce(function (sum, row) { return sum + Number(row.amount_signed || 0); }, 0)
   };
 }
+
+
+function opStockPlanGet_(context, payload) {
+  const outletId = mdText_(payload.outletId, "Lapak", 80, true);
+  const date = mdDate_(payload.businessDate, "Tanggal persiapan", mdToday_());
+  assertOutletAccess_(context, outletId);
+  const plan = dbReadObjects_("StockPlans").filter(function (row) {
+    return String(row.outlet_id) === outletId && dateOnly_(row.business_date) === date;
+  }).sort(function (a, b) { return String(b.created_at).localeCompare(String(a.created_at)); })[0] || null;
+  const lines = plan ? dbReadObjects_("StockPlanLines").filter(function (row) { return String(row.stock_plan_id) === String(plan.stock_plan_id); }) : [];
+  const products = dbReadObjects_("Products").filter(function (row) { return isTrue_(row.is_active); });
+  const suppliers = dbReadObjects_("Suppliers");
+  const agreements = dbReadObjects_("ProductSupplierTerms").filter(function (row) {
+    return isTrue_(row.is_active) && dateOnly_(row.valid_from) <= date && (!row.valid_to || dateOnly_(row.valid_to) >= date);
+  });
+  return {
+    outletId: outletId, businessDate: date,
+    planId: plan ? String(plan.stock_plan_id) : null,
+    status: plan ? String(plan.status) : "EMPTY",
+    items: lines.filter(function (row) { return Number(row.qty_planned || 0) > 0; }).map(function (row) {
+      const product = products.filter(function (item) { return String(item.product_id) === String(row.product_id); })[0];
+      const agreement = agreements.filter(function (item) { return String(item.terms_id) === String(row.terms_id); })[0];
+      const supplier = agreement ? suppliers.filter(function (item) { return String(item.supplier_id) === String(agreement.supplier_id); })[0] : null;
+      return {
+        planLineId: String(row.plan_line_id), productId: String(row.product_id),
+        productName: product ? String(product.product_name) : "",
+        agreementId: String(row.terms_id), supplierId: agreement ? String(agreement.supplier_id || "") : "",
+        supplierName: supplier ? String(supplier.supplier_name) : "Tanpa supplier eksternal",
+        procurementType: agreement ? String(agreement.procurement_type) : "",
+        quantityPlanned: Number(row.qty_planned || 0), quantityReceived: Number(row.qty_received || 0),
+        quantityOutstanding: Math.max(0, Number(row.qty_planned || 0) - Number(row.qty_received || 0)),
+        notes: String(row.notes || "")
+      };
+    }),
+    products: products.map(function (row) {
+      return { productId: String(row.product_id), name: String(row.product_name), category: String(row.category || ""), unit: String(row.unit_label), price: Number(row.default_selling_price || 0) };
+    }),
+    agreements: agreements.map(function (row) {
+      const product = products.filter(function (item) { return String(item.product_id) === String(row.product_id); })[0];
+      const supplier = suppliers.filter(function (item) { return String(item.supplier_id) === String(row.supplier_id); })[0];
+      return {
+        agreementId: String(row.terms_id), productId: String(row.product_id),
+        productName: product ? String(product.product_name) : "",
+        supplierId: String(row.supplier_id || ""), supplierName: supplier ? String(supplier.supplier_name) : "Tanpa supplier eksternal",
+        procurementType: String(row.procurement_type), purchaseCost: Number(row.capital_unit_cost || 0),
+        supplierEntitlement: Number(row.supplier_entitlement_per_unit || 0), leftoverPolicy: String(row.leftover_policy)
+      };
+    })
+  };
+}
+
+function opStockPlanSave_(context, payload, request) {
+  return runIdempotentWrite_(request, context.user, function (requestId) {
+    const outletId = mdText_(payload.outletId, "Lapak", 80, true);
+    const date = mdDate_(payload.businessDate, "Tanggal persiapan", mdToday_());
+    const day = opEnsureOutletDay_(context, outletId, date);
+    if (!Array.isArray(payload.items)) throw appError_("VALIDATION_ERROR", "Daftar persiapan stok tidak valid.");
+    let plan = dbReadObjects_("StockPlans").filter(function (row) {
+      return String(row.outlet_id) === outletId && dateOnly_(row.business_date) === date;
+    }).sort(function (a, b) { return String(b.created_at).localeCompare(String(a.created_at)); })[0] || null;
+    if (plan && plan.status !== "DRAFT") throw appError_("REPORT_ALREADY_SUBMITTED", "Persiapan stok sudah dikunci.");
+    if (!plan) {
+      plan = {
+        stock_plan_id: dbNewId_(), outlet_id: outletId, business_date: date,
+        status: "DRAFT", created_by: context.user.user_id,
+        created_at: serverTimeIso_(), request_id: requestId
+      };
+      dbAppendObjects_("StockPlans", [plan]);
+    }
+    const existingLines = dbReadObjects_("StockPlanLines").filter(function (row) { return String(row.stock_plan_id) === String(plan.stock_plan_id); });
+    const incomingKeys = {};
+    const saved = [];
+    payload.items.forEach(function (item) {
+      const productId = mdText_(item.productId, "Produk", 80, true);
+      const agreementId = mdText_(item.agreementId, "Kesepakatan", 80, true);
+      const quantity = opPositiveInteger_(item.quantityPlanned, "Jumlah rencana");
+      const product = mdFind_("Products", "product_id", productId);
+      const agreement = mdFind_("ProductSupplierTerms", "terms_id", agreementId);
+      if (!product || !isTrue_(product.is_active) || !agreement || !isTrue_(agreement.is_active) || String(agreement.product_id) !== productId) {
+        throw appError_("VALIDATION_ERROR", "Produk atau kesepakatan supplier tidak valid.");
+      }
+      if (dateOnly_(agreement.valid_from) > date || (agreement.valid_to && dateOnly_(agreement.valid_to) < date)) throw appError_("AGREEMENT_INACTIVE", "Kesepakatan tidak berlaku pada tanggal persiapan.");
+      const key = productId + "|" + agreementId;
+      if (incomingKeys[key]) throw appError_("VALIDATION_ERROR", "Produk dan sumber yang sama tidak boleh dimasukkan dua kali dalam daftar persiapan.");
+      incomingKeys[key] = true;
+      const old = existingLines.filter(function (row) { return String(row.product_id) === productId && String(row.terms_id) === agreementId; })[0];
+      const alreadyReceived = old ? Number(old.qty_received || 0) : 0;
+      if (quantity < alreadyReceived) throw appError_("VALIDATION_ERROR", "Jumlah rencana tidak boleh kurang dari jumlah yang sudah diterima.");
+      const lineId = old ? String(old.plan_line_id) : dbNewId_();
+      const line = {
+        plan_line_id: lineId, stock_plan_id: plan.stock_plan_id,
+        product_id: productId, supplier_id: agreement.supplier_id || "",
+        terms_id: agreementId, qty_planned: quantity, qty_received: alreadyReceived,
+        notes: mdText_(item.notes, "Catatan rencana", 300, false), request_id: requestId
+      };
+      if (old) dbUpdateByKey_("StockPlanLines", "plan_line_id", lineId, line);
+      else dbAppendObjects_("StockPlanLines", [line]);
+      saved.push({ planLineId: lineId, productId: productId, agreementId: agreementId, quantityPlanned: quantity, quantityReceived: alreadyReceived });
+    });
+    existingLines.forEach(function (old) {
+      const key = String(old.product_id) + "|" + String(old.terms_id);
+      if (!incomingKeys[key] && Number(old.qty_received || 0) === 0) dbUpdateByKey_("StockPlanLines", "plan_line_id", old.plan_line_id, { qty_planned: 0, notes: "Dihapus dari daftar persiapan" });
+    });
+    auditLog_(context.user.user_id, "stock.plan.saved", "StockPlans", plan.stock_plan_id, null, { outletId: outletId, businessDate: date, items: saved.length }, requestId);
+    return { planId: plan.stock_plan_id, outletDayId: day.outlet_day_id, status: "DRAFT", items: saved };
+  });
+}
