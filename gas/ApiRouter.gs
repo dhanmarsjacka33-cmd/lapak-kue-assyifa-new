@@ -55,5 +55,21 @@ function routeRequest_(request) {
   if (action === "agreements.save") return masterAgreementsSave_(context, request.payload || {}, request);
   if (action === "agreements.deactivate") return masterAgreementsDeactivate_(context, request.payload || {}, request);
 
+  if (action === "attendance.clockIn") return opAttendanceClockIn_(context, request.payload || {}, request);
+  if (action === "attendance.clockOut") return opAttendanceClockOut_(context, request.payload || {}, request);
+  if (action === "attendance.mine") return { attendances: opAttendanceMine_(context, request.payload || {}) };
+  if (action === "stock.receive") return opStockReceive_(context, request.payload || {}, request);
+  if (action === "stock.available") return opStockAvailable_(context, request.payload || {});
+  if (action === "stock.damage.record") return opStockDamage_(context, request.payload || {}, request);
+  if (action === "sales.draft.get") return opSalesDraftGet_(context, request.payload || {});
+  if (action === "sales.draft.save") return opSalesDraftSave_(context, request.payload || {}, request);
+  if (action === "dailyReport.stockDisposition.save") return opStockDispositionSave_(context, request.payload || {}, request);
+  if (action === "dailyReport.submit") return opDailyReportSubmit_(context, request.payload || {}, request);
+  if (action === "dailyReport.review") return opDailyReportReview_(context, request.payload || {});
+  if (action === "dailyReport.approve") return opDailyReportApprove_(context, request.payload || {}, request);
+  if (action === "dailyReport.reject") return opDailyReportReject_(context, request.payload || {}, request);
+  if (action === "reports.daily.list") return { reports: opReportsDailyList_(context, request.payload || {}) };
+  if (action === "reports.supplier.get") return opReportsSupplierGet_(context, request.payload || {});
+
   throw appError_("FEATURE_NOT_READY", "Fitur ini belum diaktifkan. Fondasi autentikasi dan database sedang diuji terlebih dahulu.");
 }
