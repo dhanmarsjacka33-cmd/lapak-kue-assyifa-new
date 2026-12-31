@@ -367,6 +367,21 @@
       "returns": "own attendance history"
     },
     {
+      "action": "attendance.list",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": false,
+      "payload": {
+        "fromDate": "YYYY-MM-DD",
+        "toDate": "YYYY-MM-DD",
+        "outletId": "optional UUID",
+        "employeeId": "optional UUID",
+        "status": "optional OPEN|COMPLETED"
+      },
+      "returns": "attendance records for all or selected outlets and employees"
+    },
+    {
       "action": "stock.plan.get",
       "roles": [
         "ADMIN",
