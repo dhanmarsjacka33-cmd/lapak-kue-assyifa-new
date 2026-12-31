@@ -564,10 +564,10 @@
 
     root.innerHTML = moduleHeader("Recovery transaksi", "Daftar transaksi yang belum memiliki status akhir. Halaman ini hanya untuk pemeriksaan; tidak melakukan retry atau rollback otomatis.") +
       '<div class="module-card recovery-card">' +
-      '<div class="module-actions"><button class="small-button" id="recoveryRefresh" type="button">Muat ulang</button></div>' +
+      '<div class="list-actions"><button class="small-button" id="recoveryRefresh" type="button">Muat ulang</button></div>' +
       '<p class="muted" id="recoverySummary">Memuat antrean recovery…</p>' +
       '<div class="data-list" id="recoveryRows"><div class="empty-state">Memuat transaksi…</div></div>' +
-      '<div class="module-actions"><button class="small-button" id="recoveryMore" type="button" hidden>Muat 50 berikutnya</button></div>' +
+      '<div class="list-actions"><button class="small-button" id="recoveryMore" type="button" hidden>Muat 50 berikutnya</button></div>' +
       '<p class="form-hint">Jangan mengulangi transaksi dengan ID baru sebelum Admin memeriksa status dan data asalnya.</p>' +
       '</div>' + moduleMessageHtml();
 
@@ -583,7 +583,8 @@
       }
       rowsHost.innerHTML = items.map((item) => {
         const statusLabel = item.status === "PREPARED" ? "Belum selesai" : "Penulisan tidak pasti";
-        const ageLabel = Number.isFinite(Number(item.ageMinutes)) ? Number(item.ageMinutes) + " menit lalu" : "Waktu tidak diketahui";
+        const hasAge = item.ageMinutes !== null && item.ageMinutes !== undefined && Number.isFinite(Number(item.ageMinutes));
+        const ageLabel = hasAge ? Number(item.ageMinutes) + " menit lalu" : "Waktu tidak diketahui";
         return '<div class="data-row recovery-row">' +
           '<div class="data-row-main"><strong>' + escapeHtml(item.action) + '</strong>' +
           '<small>' + escapeHtml(item.userName || item.loginIdentifier || item.userId || "Pengguna tidak diketahui") +
