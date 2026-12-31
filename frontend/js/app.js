@@ -509,6 +509,13 @@
       '</div>' + (includeDate ? '<div class="field"><label>Tanggal operasional</label><input type="date" name="businessDate" value="' + escapeHtml(state.businessDate) + '" required></div>' : '') + '</div>';
   }
 
+  function applyClosingFormContext(form) {
+    if (!form) throw new Error("Form rekap akhir hari tidak ditemukan.");
+    state.selectedOutletId = form.querySelector('[name="outletId"]').value;
+    state.businessDate = form.querySelector('[name="businessDate"]').value;
+    return { outletId: state.selectedOutletId, businessDate: state.businessDate };
+  }
+
   function syncClosingSourceRow(row) {
     if (!row) return;
     const remainingInput = row.querySelector('[name^="remaining-"]');
@@ -1124,8 +1131,7 @@
       event.preventDefault();
       const form = event.currentTarget;
       try {
-        state.selectedOutletId = form.querySelector('[name="outletId"]').value;
-        state.businessDate = form.querySelector('[name="businessDate"]').value;
+        applyClosingFormContext(form);
         const items = Array.from($("#closingSources").querySelectorAll("[data-source-id]")).map((row) => {
           const id = row.dataset.sourceId;
           const remainingInput = row.querySelector('[name="remaining-' + id + '"]');
@@ -1150,7 +1156,8 @@
     $("#submitDailyReportButton").addEventListener("click", async () => {
       try {
         if (!window.confirm("Kirim laporan harian ini kepada Admin untuk diperiksa?")) return;
-        await apiCall("dailyReport.submit", { outletId: state.selectedOutletId, businessDate: state.businessDate });
+        const closingContext = applyClosingFormContext($("#closingForm"));
+        await apiCall("dailyReport.submit", closingContext);
         renderSuccess("Laporan berhasil dikirim dan menunggu pemeriksaan Admin.");
         await renderEmployeeClosing(root);
       } catch (error) { renderError(error.message); }
