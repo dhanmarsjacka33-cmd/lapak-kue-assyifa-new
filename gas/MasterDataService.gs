@@ -77,7 +77,8 @@ function masterOutletsList_(context, payload) {
     return {
       outletId: String(row.outlet_id), outletCode: String(row.outlet_code),
       outletName: String(row.outlet_name), address: String(row.address || ""),
-      timezone: String(row.timezone || APP_CONFIG.TIMEZONE), active: isTrue_(row.is_active)
+      timezone: String(row.timezone || APP_CONFIG.TIMEZONE), active: isTrue_(row.is_active),
+      walletBalance: row.wallet_account_id && typeof opAccountBalance_ === "function" ? opAccountBalance_(row.wallet_account_id) : 0
     };
   });
 }
@@ -89,6 +90,7 @@ function masterOutletsSave_(context, payload, request) {
     const name = mdText_(payload.name || payload.outletName, "Nama lapak", 100, true);
     const code = mdText_(payload.code || payload.outletCode, "Kode lapak", 30, false) || (outletId ? "" : mdNextCode_("Outlets", "outlet_code", "LPK"));
     const address = mdText_(payload.address, "Alamat", 300, false);
+    const openingWalletAmount = mdMoney_(payload.openingWalletAmount === undefined ? 0 : payload.openingWalletAmount, "Saldo awal dompet lapak", true);
     const existing = outletId ? mdFind_("Outlets", "outlet_id", outletId) : null;
     if (outletId && !existing) throw appError_("NOT_FOUND", "Lapak tidak ditemukan.");
     mdEnsureUnique_("Outlets", "outlet_name", name, "outlet_id", outletId);
@@ -114,7 +116,10 @@ function masterOutletsSave_(context, payload, request) {
         timezone: APP_CONFIG.TIMEZONE, wallet_account_id: accountId,
         is_active: true, created_at: now
       }]);
-      saved = { outletId: id, outletCode: code, outletName: name, address: address, active: true };
+      if (openingWalletAmount > 0) {
+        opAppendMoney_(accountId, "", "OPENING_BALANCE", "IN", openingWalletAmount, "CASH", "OUTLET_OPENING", id, context.user.user_id, requestId);
+      }
+      saved = { outletId: id, outletCode: code, outletName: name, address: address, active: true, openingWalletAmount: openingWalletAmount };
     }
     mdAudit_(context.user, existing ? "outlet.updated" : "outlet.created", "Outlets", saved.outletId, existing, saved, requestId);
     return saved;
@@ -324,6 +329,7 @@ function masterProductsSave_(context, payload, request) {
     const productId = mdText_(payload.productId, "ID produk", 80, false);
     const name = mdText_(payload.name, "Nama produk", 120, true);
     const unit = mdText_(payload.unit, "Satuan", 30, true);
+    const category = mdText_(payload.category, "Kategori produk", 80, false);
     const price = mdMoney_(payload.defaultSellingPrice, "Harga jual", true);
     const existing = productId ? mdFind_("Products", "product_id", productId) : null;
     if (productId && !existing) throw appError_("NOT_FOUND", "Produk tidak ditemukan.");
@@ -332,15 +338,15 @@ function masterProductsSave_(context, payload, request) {
     const code = existing ? String(existing.product_code) : mdNextCode_("Products", "product_code", "PRD");
     const active = payload.active === undefined ? true : payload.active !== false;
     if (existing) {
-      dbUpdateByKey_("Products", "product_id", id, { product_name: name, unit_label: unit, default_selling_price: price, is_active: active });
+      dbUpdateByKey_("Products", "product_id", id, { product_name: name, category: category, unit_label: unit, default_selling_price: price, is_active: active });
     } else {
       dbAppendObjects_("Products", [{
-        product_id: id, product_code: code, product_name: name,
+        product_id: id, product_code: code, product_name: name, category: category,
         default_selling_price: price, unit_label: unit, is_active: active,
         sort_order: dbReadObjects_("Products").length + 1
       }]);
     }
-    const saved = { productId: id, code: code, name: name, unit: unit, defaultSellingPrice: price, active: active };
+    const saved = { productId: id, code: code, name: name, category: category, unit: unit, defaultSellingPrice: price, active: active };
     mdAudit_(context.user, existing ? "product.updated" : "product.created", "Products", id, existing, saved, requestId);
     return saved;
   });
@@ -441,7 +447,8 @@ function masterAgreementsSave_(context, payload, request) {
     if (procurementType === "TITIP_JUAL" && !supplier) throw appError_("VALIDATION_ERROR", "Titip Jual wajib memiliki supplier.");
     const purchaseCost = procurementType === "BUY_PUTUS" ? mdMoney_(payload.purchaseCost !== undefined ? payload.purchaseCost : payload.capitalUnitCost, "Modal beli per unit", true) : "";
     const supplierEntitlement = procurementType === "TITIP_JUAL" ? mdMoney_(payload.supplierEntitlement !== undefined ? payload.supplierEntitlement : payload.supplierEntitlementPerUnit, "Hak supplier per unit", true) : "";
-    const leftoverPolicy = String(payload.leftoverPolicy || "CARRY_ALLOWED").toUpperCase();
+    let leftoverPolicy = String(payload.leftoverPolicy || (procurementType === "BUY_PUTUS" ? "EXPIRE_AT_CLOSE" : "CARRY_ALLOWED")).toUpperCase();
+    if (procurementType === "BUY_PUTUS") leftoverPolicy = "EXPIRE_AT_CLOSE";
     if (["CARRY_ALLOWED", "EXPIRE_AT_CLOSE"].indexOf(leftoverPolicy) < 0) throw appError_("VALIDATION_ERROR", "Kebijakan sisa tidak valid.");
     const validFrom = mdDate_(payload.effectiveFrom || payload.validFrom, "Tanggal mulai kesepakatan", mdToday_());
     const agreementId = mdText_(payload.agreementId, "ID kesepakatan", 80, false);
