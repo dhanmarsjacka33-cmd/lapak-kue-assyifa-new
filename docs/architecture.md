@@ -8,7 +8,7 @@
 - **Database:** satu Google Spreadsheet pusat, schema 1.2.5 berisi 38 tabel dan 382 kolom.
 - **API:** 61 action pada `contracts/api-contract-v1.json`, diregistrasikan dalam `gas/ApiActions.gs` dan diarahkan oleh `gas/ApiRouter.gs`.
 - **Session:** bearer token opaque; hanya hash token disimpan pada sheet.
-- **PWA:** service worker meng-cache shell statis same-origin. Respons transaksi/API tidak disimpan di cache aplikasi.
+- **PWA:** service worker memakai network-first untuk aset shell statis same-origin, memperbarui cache saat online, dan memakai cache shell saat offline. Respons transaksi/API tidak disimpan di cache aplikasi.
 
 ## Alur request
 
