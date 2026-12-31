@@ -23,6 +23,7 @@ const API_ACTIONS = Object.freeze({
   "attendance.clockIn": { roles: ["EMPLOYEE"], mutating: true },
   "attendance.clockOut": { roles: ["EMPLOYEE"], mutating: true },
   "attendance.mine": { roles: ["EMPLOYEE"], mutating: false },
+  "attendance.list": { roles: ["ADMIN"], mutating: false },
   "stock.plan.get": { roles: ["ADMIN", "EMPLOYEE"], mutating: false },
   "stock.plan.save": { roles: ["ADMIN", "EMPLOYEE"], mutating: true },
   "stock.receive": { roles: ["ADMIN", "EMPLOYEE"], mutating: true },
