@@ -62,6 +62,7 @@ function createSheet(name, initialRows) {
       };
     },
     setFrozenRows() {},
+    setName(newName) { this.name = newName; },
     autoResizeColumns() {},
     snapshot() { const width = this.getLastColumn(); return cells.map((row) => Array.from({ length: width }, (_, index) => row[index] ?? '')); },
     getWriteCount() { return writeCount; }
@@ -70,7 +71,15 @@ function createSheet(name, initialRows) {
 
 function createMigrationHarness(schema, initialSheets) {
   const sheets = new Map();
-  (initialSheets || []).forEach((sheet) => sheets.set(sheet.name, sheet));
+  (initialSheets || []).forEach((sheet) => {
+    sheets.set(sheet.name, sheet);
+    const originalSetName = sheet.setName.bind(sheet);
+    sheet.setName = (newName) => {
+      sheets.delete(sheet.name);
+      originalSetName(newName);
+      sheets.set(newName, sheet);
+    };
+  });
   const properties = {};
   let idCounter = 0;
   const ss = {
@@ -216,6 +225,31 @@ test('schema migration appends only missing headers, preserves rows, and is repe
   assert.equal(second.expenseCategoriesAdded, 0);
   assert.equal(second.moneyAccountsAdded, 0);
   assert.deepEqual(records.snapshot(), [['id', 'extra'], ['ROW-1', '']]);
+});
+
+test('new database reuses only a truly empty default Sheet1', () => {
+  const schema = { version: '1.2.5', tables: [
+    { name: 'AppSettings', columns: [{ name: 'setting_key' }] },
+    { name: 'ExpenseCategories', columns: [{ name: 'expense_category_id' }, { name: 'category_name' }, { name: 'is_active' }] },
+    { name: 'MoneyAccounts', columns: [{ name: 'money_account_id' }, { name: 'account_name' }, { name: 'account_type' }, { name: 'outlet_id' }, { name: 'is_active' }] }
+  ] };
+  const blankDefault = createSheet('Sheet1', []);
+  const harness = createMigrationHarness(schema, [blankDefault]);
+  const report = harness.context.dbMigrateSchemaManually_();
+
+  assert.ok(harness.ss.getSheetByName('AppSettings'));
+  assert.equal(harness.ss.getSheetByName('Sheet1'), null);
+  assert.equal(report.sheetCount, 3);
+  assert.equal(harness.context.dbSchemaInspection_().ok, true);
+});
+
+test('schema inspection reports a mismatched recorded schema version', () => {
+  const schema = { version: '2.0.0', tables: [{ name: 'Records', columns: [{ name: 'id' }] }] };
+  const sheet = createSheet('Records', [['id']]);
+  const harness = createMigrationHarness(schema, [sheet]);
+  const inspection = harness.context.dbSchemaInspection_();
+  assert.equal(inspection.versionMismatch, true);
+  assert.equal(inspection.ok, false);
 });
 
 test('health check is read-only and does not invoke schema migration', () => {
