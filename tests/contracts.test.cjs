@@ -112,3 +112,16 @@ test('master data API actions are implemented and routed', () => {
     assert.ok(service.includes('function ' + fn), 'Master data handler missing: ' + fn);
   }
 });
+
+test('operations service implements routed attendance, stock, sales and report actions', () => {
+  const router = fs.readFileSync(path.join(root, 'gas/ApiRouter.gs'), 'utf8');
+  const service = fs.readFileSync(path.join(root, 'gas/OperationsService.gs'), 'utf8');
+  for (const action of ['attendance.clockIn', 'attendance.clockOut', 'attendance.mine', 'stock.receive', 'stock.available', 'stock.damage.record', 'sales.draft.get', 'sales.draft.save', 'dailyReport.stockDisposition.save', 'dailyReport.submit', 'dailyReport.review', 'dailyReport.approve', 'dailyReport.reject', 'reports.daily.list', 'reports.supplier.get']) {
+    assert.ok(router.includes('action === "' + action + '"'), 'API route missing: ' + action);
+  }
+  for (const fn of ['opAttendanceClockIn_', 'opAttendanceClockOut_', 'opAttendanceMine_', 'opStockReceive_', 'opStockAvailable_', 'opStockDamage_', 'opSalesDraftGet_', 'opSalesDraftSave_', 'opStockDispositionSave_', 'opDailyReportSubmit_', 'opDailyReportReview_', 'opDailyReportApprove_', 'opDailyReportReject_', 'opReportsDailyList_', 'opReportsSupplierGet_']) {
+    assert.ok(service.includes('function ' + fn), 'Operations handler missing: ' + fn);
+  }
+  assert.ok(service.includes('STOCK_ALLOCATION_REQUIRED'));
+  assert.ok(service.includes('DISPOSITION_PROPOSED'));
+});
