@@ -3,7 +3,13 @@ const IMPLEMENTED_ACTIONS = Object.freeze([
   "outlets.list", "outlets.save", "employees.list", "employees.save", "employees.disable",
   "products.list", "products.save", "products.archive",
   "suppliers.list", "suppliers.save", "suppliers.archive",
-  "agreements.list", "agreements.save", "agreements.deactivate"
+  "agreements.list", "agreements.save", "agreements.deactivate",
+  "attendance.clockIn", "attendance.clockOut", "attendance.mine",
+  "stock.receive", "stock.available", "stock.damage.record",
+  "sales.draft.get", "sales.draft.save",
+  "dailyReport.stockDisposition.save", "dailyReport.submit", "dailyReport.review",
+  "dailyReport.approve", "dailyReport.reject",
+  "reports.daily.list", "reports.supplier.get"
 ]);
 
 function bridgeDispatch(request) {
