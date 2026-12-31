@@ -199,11 +199,17 @@ function opStockReceive_(context, payload, request) {
     const productId = mdText_(payload.productId, "Produk", 80, true);
     const agreementId = mdText_(payload.agreementId, "Kesepakatan supplier", 80, true);
     const quantity = opPositiveInteger_(payload.quantity, "Jumlah diterima");
-    const planned = payload.plannedQuantity === undefined || payload.plannedQuantity === "" ? quantity : opPositiveInteger_(payload.plannedQuantity, "Jumlah rencana");
+    const planLineId = mdText_(payload.stockPlanLineId, "Baris persiapan stok", 80, false);
+    const planLine = planLineId ? mdFind_("StockPlanLines", "plan_line_id", planLineId) : null;
+    if (planLineId && !planLine) throw appError_("NOT_FOUND", "Baris persiapan stok tidak ditemukan.");
+    if (planLine && (String(planLine.product_id) !== productId || String(planLine.terms_id) !== agreementId)) throw appError_("VALIDATION_ERROR", "Produk atau kesepakatan tidak cocok dengan persiapan stok.");
+    const previouslyReceived = planLine ? Number(planLine.qty_received || 0) : 0;
+    const planned = planLine ? Number(planLine.qty_planned || 0) :
+      (payload.plannedQuantity === undefined || payload.plannedQuantity === "" ? quantity : opPositiveInteger_(payload.plannedQuantity, "Jumlah rencana"));
     const damagedBefore = mdMoney_(payload.damagedBeforeAcceptance === undefined ? 0 : payload.damagedBeforeAcceptance, "Jumlah rusak sebelum diterima", true);
     const rejected = mdMoney_(payload.rejectedQuantity === undefined ? 0 : payload.rejectedQuantity, "Jumlah ditolak", true);
-    if (quantity + damagedBefore + rejected > planned) throw appError_("VALIDATION_ERROR", "Jumlah diterima + rusak + ditolak tidak boleh melebihi jumlah rencana.");
-    if (planned !== quantity + damagedBefore + rejected && !mdText_(payload.discrepancyReason, "Alasan selisih penerimaan", 500, true)) {
+    if (previouslyReceived + quantity + damagedBefore + rejected > planned) throw appError_("VALIDATION_ERROR", "Akumulasi penerimaan + rusak + ditolak tidak boleh melebihi jumlah rencana.");
+    if (previouslyReceived + quantity + damagedBefore + rejected !== planned && !mdText_(payload.discrepancyReason, "Alasan selisih penerimaan", 500, true)) {
       throw appError_("VALIDATION_ERROR", "Alasan selisih jumlah rencana dan penerimaan wajib diisi.");
     }
     const day = opEnsureOutletDay_(context, outletId, date);
@@ -229,8 +235,10 @@ function opStockReceive_(context, payload, request) {
       received_by: context.user.user_id, received_at: serverTimeIso_(),
       notes: mdText_(payload.note, "Catatan", 500, false), request_id: requestId,
       qty_planned: planned, qty_damaged_before_acceptance: damagedBefore,
-      qty_rejected: rejected, discrepancy_reason: mdText_(payload.discrepancyReason, "Alasan selisih penerimaan", 500, false)
+      qty_rejected: rejected, discrepancy_reason: mdText_(payload.discrepancyReason, "Alasan selisih penerimaan", 500, false),
+      stock_plan_line_id: planLine ? planLineId : ""
     }]);
+    if (planLine) dbUpdateByKey_("StockPlanLines", "plan_line_id", planLineId, { qty_received: previouslyReceived + quantity });
     dbAppendObjects_("StockMovements", [{
       stock_movement_id: dbNewId_(), receipt_id: receiptId, outlet_day_id: day.outlet_day_id,
       movement_type: "RECEIPT", qty_delta: quantity, reference_type: "STOCK_RECEIPT",
