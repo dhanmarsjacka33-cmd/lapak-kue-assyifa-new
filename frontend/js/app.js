@@ -662,6 +662,7 @@
       '<div class="field"><label>Rusak sebelum diterima</label><input name="damagedBeforeAcceptance" type="number" min="0" step="1" value="0" required></div>' +
       '</div><div class="inline-fields"><div class="field"><label>Jumlah ditolak</label><input name="rejectedQuantity" type="number" min="0" step="1" value="0" required></div>' +
       '<div class="field"><label>Alasan selisih (bila ada)</label><input name="discrepancyReason" type="text"></div></div>' +
+      '<label class="check-option"><input type="checkbox" name="deliveryComplete" checked> Penerimaan untuk sumber ini sudah lengkap hari ini</label>' +
       '<div class="field"><label>Catatan</label><input name="note" type="text" placeholder="Opsional"></div>' +
       '<button class="button button-primary" type="submit">Simpan penerimaan stok</button></form></div>' +
       '<div class="module-card"><h4>Stok tersedia per sumber</h4><div class="data-list">' +
@@ -718,13 +719,14 @@
         const alreadyOutstanding = Number(option.dataset.remaining || 0);
         const plannedTotal = planned;
         const reason = form.querySelector('[name="discrepancyReason"]').value;
-        if (quantity + damaged + rejected < alreadyOutstanding && !reason.trim()) throw new Error("Alasan selisih wajib diisi bila jumlah aktual kurang dari sisa rencana.");
+        const deliveryComplete = form.querySelector('[name="deliveryComplete"]').checked;
+        if (deliveryComplete && quantity + damaged + rejected < alreadyOutstanding && !reason.trim()) throw new Error("Alasan selisih wajib diisi bila penerimaan sudah lengkap tetapi jumlah kurang dari rencana.");
         await apiCall("stock.receive", {
           outletId: state.selectedOutletId, businessDate: state.businessDate,
           stockPlanLineId: option.value, productId: option.dataset.product,
           agreementId: option.dataset.agreement, quantity: quantity,
           plannedQuantity: plannedTotal, damagedBeforeAcceptance: damaged,
-          rejectedQuantity: rejected, discrepancyReason: reason,
+          rejectedQuantity: rejected, discrepancyReason: reason, deliveryComplete: deliveryComplete,
           note: form.querySelector('[name="note"]').value
         });
         renderSuccess("Penerimaan stok berhasil disimpan.");
