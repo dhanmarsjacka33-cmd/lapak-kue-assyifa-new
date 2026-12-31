@@ -28,6 +28,9 @@ function routeRequest_(request) {
   if (action === "auth.login") return authLogin_(request.payload || {}, request.requestId);
 
   const context = activeSession_(request.sessionToken);
+  // Internal metadata is attached only after session validation. It is excluded from payload hashing.
+  request._authSessionId = String(context.session.session_id);
+  request._authUserId = String(context.user.user_id);
   const definition = API_ACTIONS[action];
   if (definition.roles.indexOf(String(context.user.role)) < 0) throw appError_("FORBIDDEN", "Anda tidak memiliki izin untuk tindakan ini.");
 
