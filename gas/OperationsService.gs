@@ -204,12 +204,15 @@ function opStockReceive_(context, payload, request) {
     if (planLineId && !planLine) throw appError_("NOT_FOUND", "Baris persiapan stok tidak ditemukan.");
     if (planLine && (String(planLine.product_id) !== productId || String(planLine.terms_id) !== agreementId)) throw appError_("VALIDATION_ERROR", "Produk atau kesepakatan tidak cocok dengan persiapan stok.");
     const previouslyReceived = planLine ? Number(planLine.qty_received || 0) : 0;
+    const previouslyDamaged = planLine ? Number(planLine.qty_damaged_before_acceptance || 0) : 0;
+    const previouslyRejected = planLine ? Number(planLine.qty_rejected || 0) : 0;
     const planned = planLine ? Number(planLine.qty_planned || 0) :
       (payload.plannedQuantity === undefined || payload.plannedQuantity === "" ? quantity : opPositiveInteger_(payload.plannedQuantity, "Jumlah rencana"));
     const damagedBefore = mdMoney_(payload.damagedBeforeAcceptance === undefined ? 0 : payload.damagedBeforeAcceptance, "Jumlah rusak sebelum diterima", true);
     const rejected = mdMoney_(payload.rejectedQuantity === undefined ? 0 : payload.rejectedQuantity, "Jumlah ditolak", true);
-    if (previouslyReceived + quantity + damagedBefore + rejected > planned) throw appError_("VALIDATION_ERROR", "Akumulasi penerimaan + rusak + ditolak tidak boleh melebihi jumlah rencana.");
-    if (previouslyReceived + quantity + damagedBefore + rejected !== planned && !mdText_(payload.discrepancyReason, "Alasan selisih penerimaan", 500, true)) {
+    const cumulativeAccounted = previouslyReceived + previouslyDamaged + previouslyRejected + quantity + damagedBefore + rejected;
+    if (cumulativeAccounted > planned) throw appError_("VALIDATION_ERROR", "Akumulasi penerimaan + rusak + ditolak tidak boleh melebihi jumlah rencana.");
+    if (payload.deliveryComplete !== false && cumulativeAccounted !== planned && !mdText_(payload.discrepancyReason, "Alasan selisih penerimaan", 500, true)) {
       throw appError_("VALIDATION_ERROR", "Alasan selisih jumlah rencana dan penerimaan wajib diisi.");
     }
     const day = opEnsureOutletDay_(context, outletId, date);
@@ -238,7 +241,11 @@ function opStockReceive_(context, payload, request) {
       qty_rejected: rejected, discrepancy_reason: mdText_(payload.discrepancyReason, "Alasan selisih penerimaan", 500, false),
       stock_plan_line_id: planLine ? planLineId : ""
     }]);
-    if (planLine) dbUpdateByKey_("StockPlanLines", "plan_line_id", planLineId, { qty_received: previouslyReceived + quantity });
+    if (planLine) dbUpdateByKey_("StockPlanLines", "plan_line_id", planLineId, {
+      qty_received: previouslyReceived + quantity,
+      qty_damaged_before_acceptance: previouslyDamaged + damagedBefore,
+      qty_rejected: previouslyRejected + rejected
+    });
     dbAppendObjects_("StockMovements", [{
       stock_movement_id: dbNewId_(), receipt_id: receiptId, outlet_day_id: day.outlet_day_id,
       movement_type: "RECEIPT", qty_delta: quantity, reference_type: "STOCK_RECEIPT",
@@ -902,7 +909,7 @@ function opStockPlanGet_(context, payload) {
         supplierName: supplier ? String(supplier.supplier_name) : "Tanpa supplier eksternal",
         procurementType: agreement ? String(agreement.procurement_type) : "",
         quantityPlanned: Number(row.qty_planned || 0), quantityReceived: Number(row.qty_received || 0),
-        quantityOutstanding: Math.max(0, Number(row.qty_planned || 0) - Number(row.qty_received || 0)),
+        quantityOutstanding: Math.max(0, Number(row.qty_planned || 0) - Number(row.qty_received || 0) - Number(row.qty_damaged_before_acceptance || 0) - Number(row.qty_rejected || 0)),
         notes: String(row.notes || "")
       };
     }),
