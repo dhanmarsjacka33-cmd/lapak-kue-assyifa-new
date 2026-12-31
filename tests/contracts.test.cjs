@@ -106,6 +106,15 @@ test('frontend mutation guard and persisted pending marker match the API contrac
   const contractMutations = contract.actions.filter((action) => action.mutating).map((action) => action.action).sort();
   assert.deepEqual(frontendMutations, contractMutations);
 
+  const transactionDeclaration = app.match(/const TRANSACTION_ACTIONS = new Set\((\[[\s\S]*?\])\);/);
+  assert.ok(transactionDeclaration, 'only journaled mutations may persist pending transaction markers');
+  const frontendTransactions = JSON.parse(transactionDeclaration[1]).sort();
+  const contractTransactions = contract.actions.filter((action) =>
+    action.mutating && !['auth.login', 'auth.logout', 'auth.changePassword'].includes(action.action)
+  ).map((action) => action.action).sort();
+  assert.deepEqual(frontendTransactions, contractTransactions);
+  assert.ok(!frontendTransactions.includes('operations.status.get'));
+
   assert.ok(app.includes('PENDING_OPERATION_KEY_PREFIX'));
   assert.ok(app.includes('restorePendingOperation(state.user.userId)'));
   assert.ok(app.includes('PENDING_OPERATION_UNRESOLVED'));
