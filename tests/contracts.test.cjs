@@ -44,6 +44,15 @@ test('API contract actions are unique and reserved order phase stays separate', 
   assert.ok(contract.reservedPhaseTwoActions.some((action) => action.action === 'orders.create'));
 });
 
+test('login API contract matches loginIdentifier and bootstrap response ownership', () => {
+  const login = contract.actions.find((action) => action.action === 'auth.login');
+  assert.ok(login);
+  assert.equal(login.payload.loginIdentifier, 'string');
+  assert.equal(login.payload.username, undefined);
+  assert.match(login.returns, /safe user summary/);
+  assert.match(login.returns, /app\.bootstrap/);
+});
+
 test('GAS schema and API router are generated/present and schema matches JSON contract', () => {
   const schemaGs = fs.readFileSync(path.join(root, 'gas/DbSchema.gs'), 'utf8');
   const apiActions = fs.readFileSync(path.join(root, 'gas/ApiActions.gs'), 'utf8');
