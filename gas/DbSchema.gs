@@ -1,6 +1,6 @@
 // Generated from contracts/db-schema-v1.json. Do not edit columns manually.
 const DB_SCHEMA = {
-  "version": "1.2.0",
+  "version": "1.2.1",
   "source": "Blueprint_Database_Lapak_Kue_Pagi_v1.xlsx",
   "tables": [
     {
@@ -691,6 +691,12 @@ const DB_SCHEMA = {
           "type": "TEXT",
           "required": false,
           "definition": "Alasan selisih jumlah rencana dengan penerimaan aktual."
+        },
+        {
+          "name": "stock_plan_line_id",
+          "type": "ID",
+          "required": false,
+          "definition": "Baris rencana stok sumber penerimaan bila berasal dari persiapan."
         }
       ]
     },
@@ -2369,6 +2375,12 @@ const DB_SCHEMA = {
           "type": "TEXT",
           "required": true,
           "definition": "ID permintaan idempoten."
+        },
+        {
+          "name": "qty_received",
+          "type": "INTEGER",
+          "required": false,
+          "definition": "Jumlah aktual yang telah diterima untuk baris persiapan ini."
         }
       ]
     },
