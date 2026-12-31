@@ -20,7 +20,7 @@ function validateRequest_(request) {
   catch (error) { throw appError_("INVALID_REQUEST", "Request tidak dapat dibaca sebagai JSON."); }
   if (serialized.length > APP_CONFIG.MAX_REQUEST_CHARS) throw appError_("INVALID_REQUEST", "Ukuran request terlalu besar.");
   if (request.payload !== undefined && (request.payload === null || typeof request.payload !== "object" || Array.isArray(request.payload))) throw appError_("INVALID_REQUEST", "Payload harus berupa object.");
-  if (!API_ACTIONS[request.action]) throw appError_("INVALID_REQUEST", "Action tidak dikenal.");
+  if (!Object.prototype.hasOwnProperty.call(API_ACTIONS, request.action)) throw appError_("INVALID_REQUEST", "Action tidak dikenal.");
 }
 
 function routeRequest_(request) {
