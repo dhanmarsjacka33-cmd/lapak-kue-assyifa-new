@@ -39,6 +39,7 @@ jobs:
             contracts/db-schema-v1.json \
             .claspignore \
             .clasp.json.example \
+            package.json \
             docs/gas-sync-package.md
           echo "package_name=${PACKAGE}" >> "$GITHUB_OUTPUT"
       - name: Upload GAS sync package
