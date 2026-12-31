@@ -184,25 +184,8 @@ function ordersUpdateStatus_(context, payload, request) {
     }
     if (nextStatus === "READY_PICKUP" && order.fulfillment_method !== "PICKUP") throw appError_("VALIDATION_ERROR", "Pesanan ini dijadwalkan untuk pengantaran, bukan pengambilan.");
     if (nextStatus === "READY_DELIVERY" && order.fulfillment_method !== "DELIVERY") throw appError_("VALIDATION_ERROR", "Pesanan ini dijadwalkan untuk pengambilan, bukan pengantaran.");
-    if (nextStatus === "COMPLETED") {
-      const orderLines = dbReadObjects_("CustomerOrderLines").filter(function (row) { return String(row.order_id) === orderId; });
-      orderLines.forEach(function (line) {
-        if (!line.stock_receipt_id || Number(line.qty_reserved || 0) <= 0) return;
-        const receipt = mdFind_("StockReceipts", "receipt_id", line.stock_receipt_id);
-        if (!receipt || receipt.procurement_type_snapshot !== "TITIP_JUAL") return;
-        const supplierRight = Number(receipt.supplier_entitlement_snapshot || 0) * Number(line.qty_reserved || 0);
-        if (supplierRight > 0) {
-          dbAppendObjects_("SupplierPayablesLedger", [{
-            payable_entry_id: dbNewId_(), supplier_id: receipt.supplier_id,
-            outlet_id: order.outlet_id, outlet_day_id: order.outlet_day_id || "",
-            entry_type: "ORDER_SALE_ACCRUAL", amount_signed: supplierRight,
-            allocation_id: "", supplier_payment_line_id: "",
-            reference_id: line.order_line_id, created_by: context.user.user_id,
-            created_at: serverTimeIso_(), request_id: requestId
-          }]);
-        }
-      });
-    }
+    // Financial recognition for customer orders remains intentionally inactive:
+    // PRD v1.0 leaves DP, settlement, refunds and revenue recognition unresolved.
     const production = nextStatus === "SUPPLIER_MADE" ? "MADE" : String(order.supplier_production_status || "NOT_STARTED");
     dbUpdateByKey_("CustomerOrders", "order_id", orderId, {
       status: nextStatus, supplier_production_status: production
