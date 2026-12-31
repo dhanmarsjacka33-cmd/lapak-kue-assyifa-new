@@ -586,7 +586,8 @@
         "businessDate": "YYYY-MM-DD",
         "movementType": "FLOAT_IN|CASH_REMIT_TO_CENTRAL|CENTRAL_TRANSFER_TO_OUTLET|QRIS_TF_SETTLEMENT|ADMIN_ADJUSTMENT",
         "amount": "positive integer rupiah",
-        "note": "required string"
+        "note": "required string",
+        "direction": "IN|OUT; required only for ADMIN_ADJUSTMENT"
       },
       "returns": "cash movement; role/type limits enforced"
     },
