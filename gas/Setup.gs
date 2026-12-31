@@ -1,18 +1,26 @@
 /* Manual-only helpers. All helper names end with _ so google.script.run cannot call them. */
 function setupDatabaseManually_() {
-  let spreadsheetId = getProperty_("SPREADSHEET_ID", "");
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) throw appError_("LOCK_TIMEOUT", "Setup database sedang berjalan. Ulangi setelah proses selesai.");
   let spreadsheet;
-  if (spreadsheetId) {
-    try {
-      spreadsheet = SpreadsheetApp.openById(spreadsheetId);
-    } catch (error) {
-      throw appError_("DATABASE_UNAVAILABLE", "Spreadsheet pada SPREADSHEET_ID tidak dapat dibuka. Periksa ID dan izin pemilik.");
+  try {
+    let spreadsheetId = getProperty_("SPREADSHEET_ID", "");
+    if (spreadsheetId) {
+      try {
+        spreadsheet = SpreadsheetApp.openById(spreadsheetId);
+      } catch (error) {
+        throw appError_("DATABASE_UNAVAILABLE", "Spreadsheet pada SPREADSHEET_ID tidak dapat dibuka. Periksa ID dan izin pemilik.");
+      }
+    } else {
+      spreadsheet = SpreadsheetApp.create("Lapak Kue Pagi - Database");
+      spreadsheetId = spreadsheet.getId();
+      scriptProperties_().setProperty("SPREADSHEET_ID", spreadsheetId);
     }
-  } else {
-    spreadsheet = SpreadsheetApp.create("Lapak Kue Pagi - Database");
-    spreadsheetId = spreadsheet.getId();
-    scriptProperties_().setProperty("SPREADSHEET_ID", spreadsheetId);
+  } finally {
+    lock.releaseLock();
   }
+
+  // Migration uses its own lock and always runs after the spreadsheet ID is stable.
   const result = dbMigrateSchemaManually_();
   Logger.log("Database siap: " + result.spreadsheetUrl);
   Logger.log("Versi schema: " + result.schemaVersion + "; " + result.tables + " tabel; " + result.columns + " kolom; " + result.sheetCount + " sheet.");
