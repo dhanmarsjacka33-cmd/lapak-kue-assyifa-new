@@ -12,7 +12,7 @@ const tableMap = new Map(schema.tables.map((table) => [table.name, table]));
 test('database schema retains the 35 logical tables and 336 columns', () => {
   assert.equal(schema.tables.length, 38);
   const columns = schema.tables.reduce((sum, table) => sum + table.columns.length, 0);
-  assert.equal(columns, 375);
+  assert.equal(columns, 382);
   assert.equal(tableMap.size, 38, 'table names must be unique');
 });
 
@@ -36,8 +36,8 @@ test('all sheets have unique column names and known key tables', () => {
 });
 
 test('API contract has 49 unique actions and reserved order phase stays separate', () => {
-  assert.equal(contract.actions.length, 49);
-  assert.equal(new Set(contract.actions.map((action) => action.action)).size, 49);
+  assert.equal(contract.actions.length, 58);
+  assert.equal(new Set(contract.actions.map((action) => action.action)).size, 58);
   assert.ok(contract.reservedPhaseTwoActions.some((action) => action.action === 'orders.create'));
 });
 
@@ -122,7 +122,9 @@ test('operations service implements routed attendance, stock, sales and report a
   for (const fn of ['opAttendanceClockIn_', 'opAttendanceClockOut_', 'opAttendanceMine_', 'opStockReceive_', 'opStockAvailable_', 'opStockDamage_', 'opSalesDraftGet_', 'opSalesDraftSave_', 'opStockDispositionSave_', 'opDailyReportSubmit_', 'opDailyReportReview_', 'opDailyReportApprove_', 'opDailyReportReject_', 'opReportsDailyList_', 'opReportsSupplierGet_']) {
     assert.ok(service.includes('function ' + fn), 'Operations handler missing: ' + fn);
   }
-  assert.ok(service.includes('STOCK_ALLOCATION_REQUIRED'));
+  assert.ok(service.includes('function opBuildStockReconciliation_'));
+  assert.ok(service.includes('quantityRemaining'));
+  assert.ok(service.includes('CARRY_FORWARD_EVENT'));
   assert.ok(service.includes('DISPOSITION_PROPOSED'));
 });
 
@@ -139,4 +141,29 @@ test('finance and payroll services are present and routed', () => {
   for (const fn of ['payrollCashAdvanceRequest_', 'payrollCashAdvanceReview_', 'payrollCashAdvanceDecide_', 'payrollCashAdvanceDisburse_', 'payrollEarningsMine_', 'payrollEarningsAdjust_', 'payrollWithdrawalRequest_', 'payrollWithdrawalPay_']) {
     assert.ok(payroll.includes('function ' + fn), 'Payroll handler missing: ' + fn);
   }
+});
+
+test('API actions, contract and router are synchronized', () => {
+  const actionsSource = fs.readFileSync(path.join(root, 'gas/ApiActions.gs'), 'utf8');
+  const router = fs.readFileSync(path.join(root, 'gas/ApiRouter.gs'), 'utf8');
+  const actions = Array.from(actionsSource.matchAll(/^  "([^"]+)":/gm)).map((match) => match[1]).sort();
+  const contractActions = contract.actions.map((action) => action.action).sort();
+  assert.deepEqual(actions, contractActions);
+  for (const action of contractActions) {
+    assert.ok(router.includes('action === "' + action + '"'), 'API route missing: ' + action);
+  }
+});
+
+test('order service reserves source stock and protects supplier cancellation', () => {
+  const service = fs.readFileSync(path.join(root, 'gas/OrderService.gs'), 'utf8');
+  for (const token of ['ORDER_RESERVED', 'ORDER_RESERVATION_RELEASE', 'ORDER_CANNOT_CANCEL', 'SUPPLIER_CONFIRMATION_REQUIRED', 'ORDER_SALE_ACCRUAL']) {
+    assert.ok(service.includes(token), 'Order rule missing: ' + token);
+  }
+});
+
+test('safe schema migration appends new headers without deleting data', () => {
+  const migration = fs.readFileSync(path.join(root, 'gas/DbMigration.gs'), 'utf8');
+  assert.ok(migration.includes('expected.slice(actual.length)'));
+  assert.ok(migration.includes('Migrasi dihentikan tanpa menghapus'));
+  assert.ok(!migration.includes('deleteSheet('));
 });
