@@ -206,6 +206,13 @@ test('pending transaction state survives status lookup until the same request re
   assert.match(app, /state\.pendingOperation = null/);
 });
 
+test('GAS release archive filename derives from APP_VERSION instead of a hard-coded release', () => {
+  const workflow = fs.readFileSync(path.join(root, '.github/workflows/gas-package.yml'), 'utf8');
+  assert.match(workflow, /APP_VERSION=.*gas\/Config\.gs/);
+  assert.match(workflow, /lapak-kue-assyifa-gas-v\$\{APP_VERSION\}-\$\{SHORT_SHA\}\.zip/);
+  assert.doesNotMatch(workflow, /lapak-kue-assyifa-gas-v0\.5\.2-/);
+});
+
 test('backend version and PWA shell cache version stay aligned', () => {
   const backendConfig = vm.runInNewContext(fs.readFileSync(path.join(root, 'gas/Config.gs'), 'utf8') + '\nAPP_CONFIG', {});
   const serviceWorker = fs.readFileSync(path.join(root, 'frontend/sw.js'), 'utf8');

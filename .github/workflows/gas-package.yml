@@ -32,7 +32,12 @@ jobs:
         run: |
           set -euo pipefail
           SHORT_SHA="${GITHUB_SHA:0:10}"
-          PACKAGE="lapak-kue-assyifa-gas-v0.5.2-${SHORT_SHA}.zip"
+          APP_VERSION="$(sed -n 's/^[[:space:]]*APP_VERSION: "\([^"]*\)".*/\1/p' gas/Config.gs)"
+          if [[ -z "$APP_VERSION" ]]; then
+            echo "APP_VERSION was not found in gas/Config.gs" >&2
+            exit 1
+          fi
+          PACKAGE="lapak-kue-assyifa-gas-v${APP_VERSION}-${SHORT_SHA}.zip"
           mkdir -p dist
           zip -r "dist/${PACKAGE}" \
             gas \
