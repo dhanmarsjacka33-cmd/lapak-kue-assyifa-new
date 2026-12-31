@@ -333,6 +333,32 @@ test('domain services never ignore a missing update target', () => {
   }
 });
 
+test('transaction journal rejects inactive employee status even when user and session rows remain active', () => {
+  const harness = createJournalHarness();
+  harness.rows.UserSessions = [{
+    session_id: 'session-employee', user_id: 'user-employee',
+    expires_at: '2027-01-30T12:00:00+07:00', revoked_at: ''
+  }];
+  harness.rows.Users = [{
+    user_id: 'user-employee', role: 'EMPLOYEE',
+    employee_id: 'employee-1', is_active: true
+  }];
+  harness.context.authEmployeeIsActive_ = () => false;
+
+  assert.throws(
+    () => harness.context.runIdempotentWrite_({
+      requestId: 'request-inactive-employee', action: 'records.save', payload: {},
+      _authSessionId: 'session-employee', _authUserId: 'user-employee'
+    }, { user_id: 'user-employee', role: 'EMPLOYEE', employee_id: 'employee-1' }, () => {
+      harness.context.dbAppendObjects_('Records', [{ value: 'should-not-write' }]);
+      return { ok: true };
+    }),
+    (error) => error.appCode === 'ACCOUNT_DISABLED'
+  );
+  assert.equal(harness.rows.RequestIdempotency.length, 0);
+  assert.equal(harness.rows.Records, undefined);
+});
+
 test('a request waiting for the write lock is rejected after its session is revoked', () => {
   const harness = createJournalHarness();
   harness.rows.UserSessions = [{
