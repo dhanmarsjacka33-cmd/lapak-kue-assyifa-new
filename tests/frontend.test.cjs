@@ -310,3 +310,56 @@ test('frontend CSS includes accessible focus states and mobile touch target sizi
   assert.match(css, /\.nav-button\s*\{\s*min-height:\s*44px/);
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
 });
+
+test('closing inventory keeps return quantities inside remaining stock and disables return when carrying', () => {
+  const app = read('frontend/js/app.js');
+  const start = app.indexOf('  function syncClosingSourceRow(row) {');
+  const end = app.indexOf('\n  function setModuleStatus(', start);
+  assert.ok(start >= 0 && end > start, 'closing source synchronizer must exist');
+  const context = {};
+  vm.runInNewContext(app.slice(start, end) + '\nthis.syncClosingSourceRow = syncClosingSourceRow;', context);
+
+  function createRow(procurementType, remaining, returned, disposition) {
+    const fields = {
+      remaining: { value: remaining, max: '8' },
+      returned: { value: returned, max: '8', disabled: false },
+      sold: { value: '8' },
+      disposition: disposition === null ? null : { value: disposition }
+    };
+    return {
+      fields,
+      dataset: { procurementType },
+      querySelector(selector) {
+        if (selector === '[name^="remaining-"]') return fields.remaining;
+        if (selector === '[name^="returned-"]') return fields.returned;
+        if (selector === '[name^="sold-"]') return fields.sold;
+        if (selector === '[name^="disposition-"]') return fields.disposition;
+        return null;
+      }
+    };
+  }
+
+  const carry = createRow('TITIP_JUAL', '3', '2', 'CARRY_NEXT_DAY');
+  context.syncClosingSourceRow(carry);
+  assert.equal(carry.fields.returned.disabled, true);
+  assert.equal(carry.fields.returned.value, '0');
+  assert.equal(carry.fields.returned.max, '3');
+  assert.equal(carry.fields.sold.value, '5');
+
+  carry.fields.disposition.value = 'RETURN_TO_SUPPLIER';
+  carry.fields.returned.value = '7';
+  context.syncClosingSourceRow(carry);
+  assert.equal(carry.fields.returned.disabled, false);
+  assert.equal(carry.fields.returned.value, '3');
+  assert.equal(carry.fields.returned.max, '3');
+
+  const buyPutus = createRow('BUY_PUTUS', '4', '0', null);
+  context.syncClosingSourceRow(buyPutus);
+  assert.equal(buyPutus.fields.returned.disabled, true);
+  assert.equal(buyPutus.fields.returned.value, '0');
+
+  const soldOut = createRow('TITIP_JUAL', '0', '0', 'RETURN_TO_SUPPLIER');
+  context.syncClosingSourceRow(soldOut);
+  assert.equal(soldOut.fields.returned.disabled, true);
+  assert.equal(soldOut.fields.returned.value, '0');
+});
