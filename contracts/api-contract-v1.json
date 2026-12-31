@@ -781,6 +781,77 @@
       "returns": "rejected withdrawal request without changing employee balance"
     },
     {
+      "action": "orders.create",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": true,
+      "payload": {
+        "outletId": "UUID",
+        "customerName": "string",
+        "customerPhone": "string",
+        "dueAt": "ISO date/time",
+        "fulfillmentMethod": "PICKUP|DELIVERY",
+        "deliveryAddress": "optional string",
+        "items": [
+          {
+            "productId": "UUID",
+            "quantity": "positive integer",
+            "unitPrice": "optional integer",
+            "fulfillmentSource": "OUTLET_STOCK|OWNER_SUPPLIED",
+            "stockReceiptId": "required for OUTLET_STOCK",
+            "supplierId": "optional for OWNER_SUPPLIED",
+            "termsId": "optional"
+          }
+        ]
+      },
+      "returns": "order code, reserved inventory and payment status UNSET"
+    },
+    {
+      "action": "orders.list",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": false,
+      "payload": {
+        "outletId": "optional UUID",
+        "fromDate": "optional YYYY-MM-DD",
+        "toDate": "optional YYYY-MM-DD",
+        "status": "optional"
+      },
+      "returns": "orders visible to the current role with lines and status"
+    },
+    {
+      "action": "orders.status.update",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": true,
+      "payload": {
+        "orderId": "UUID",
+        "status": "CONFIRMED|PREPARING|SUPPLIER_MADE|READY_PICKUP|READY_DELIVERY|COMPLETED",
+        "note": "optional"
+      },
+      "returns": "updated order status and supplier production status"
+    },
+    {
+      "action": "orders.cancel",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": true,
+      "payload": {
+        "orderId": "UUID",
+        "reason": "string",
+        "supplierConfirmation": "CONFIRMED when owner-supplied supplier has not made the product"
+      },
+      "returns": "cancelled order and released reserved stock"
+    },
+    {
       "action": "dashboard.summary.get",
       "roles": [
         "ADMIN",
