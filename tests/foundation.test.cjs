@@ -568,10 +568,35 @@ test('validation failures are distinguished from uncertain partial writes', () =
       partial.context.dbAppendObjects_('Records', [{ request_id: requestId }]);
       throw new Error('simulated write interruption');
     }),
-    (error) => error.message === 'simulated write interruption'
+    (error) => error.appCode === 'RECOVERY_REQUIRED' && error.retryable === true
   );
   assert.equal(partial.rows.RequestIdempotency[0].status, 'FAILED_RECOVERY');
   assert.equal(partial.context.operationIsCommitted_('request-0004'), false);
+});
+
+test('journal status write failure does not hide an uncertain partial write', () => {
+  const harness = createJournalHarness();
+  const update = harness.context.dbUpdateByKey_;
+  harness.context.dbUpdateByKey_ = (table, key, value, patch) => {
+    if (table === 'RequestIdempotency' && patch.status === 'FAILED_RECOVERY') {
+      throw new Error('journal sheet unavailable');
+    }
+    return update(table, key, value, patch);
+  };
+
+  assert.throws(
+    () => harness.context.runIdempotentWrite_(
+      { requestId: 'request-journal-update-fail', action: 'records.save', payload: {} },
+      { user_id: 'user-1' },
+      (requestId) => {
+        harness.context.dbAppendObjects_('Records', [{ value: 'partially-written', request_id: requestId }]);
+        throw new Error('domain write interrupted');
+      }
+    ),
+    (error) => error.appCode === 'RECOVERY_REQUIRED' && error.retryable === true
+  );
+  assert.equal(harness.rows.Records.length, 1);
+  assert.equal(harness.rows.RequestIdempotency[0].status, 'PREPARED', 'journal stays visible for Admin recovery when final status write fails');
 });
 
 test('a PREPARED request is never executed twice automatically', () => {
