@@ -114,31 +114,28 @@ test('source reconciliation blocks an incomplete count and incomplete supplier r
 });
 
 test('operating profit subtracts Beli Putus capital, supplier rights and expenses exactly once', () => {
-  const source = fs.readFileSync(path.join(root, 'gas/FinanceService.gs'), 'utf8');
+  const operationsSource = fs.readFileSync(path.join(root, 'gas/OperationsService.gs'), 'utf8');
+  const financeSource = fs.readFileSync(path.join(root, 'gas/FinanceService.gs'), 'utf8');
+  const source = operationsSource + '\n' + financeSource;
+  const data = {
+    RequestIdempotency: [{ request_id: 'request-1', status: 'COMMITTED' }],
+    OutletDays: [{ outlet_day_id: 'day-1', outlet_id: 'outlet-1', business_date: '2026-12-31', status: 'CLOSED' }],
+    DailySales: [{ daily_sales_id: 'sales-1', outlet_day_id: 'day-1', status: 'APPROVED', gross_sales_amount: 1000, request_id: 'request-1' }],
+    StockReceipts: [
+      { receipt_id: 'receipt-a', outlet_id: 'outlet-1', outlet_day_id: 'day-1', procurement_type_snapshot: 'BUY_PUTUS', qty_received: 10, capital_unit_cost_snapshot: 20, request_id: 'request-1' },
+      { receipt_id: 'receipt-b', outlet_id: 'outlet-1', outlet_day_id: 'day-1', procurement_type_snapshot: 'TITIP_JUAL', qty_received: 5, capital_unit_cost_snapshot: '', request_id: 'request-1' }
+    ],
+    DailySalesLines: [{ sales_line_id: 'line-1', daily_sales_id: 'sales-1', product_id: 'product-1', qty_sold: 5, request_id: 'request-1' }],
+    SalesSourceAllocations: [
+      { sales_line_id: 'line-1', receipt_id: 'receipt-b', procurement_type_snapshot: 'TITIP_JUAL', supplier_right_amount: 100, request_id: 'request-1' }
+    ],
+    Expenses: [{ expense_id: 'expense-1', outlet_day_id: 'day-1', amount: 50, request_id: 'request-1' }],
+    StockMovements: [
+      { receipt_id: 'receipt-a', outlet_day_id: 'day-1', movement_type: 'EXPIRED_LOSS', qty_delta: -2, responsible_party: 'BUSINESS', request_id: 'request-1' }
+    ]
+  };
   const context = {
-    dbReadObjects_: (table) => {
-      const data = {
-        RequestIdempotency: [{ request_id: 'request-1', status: 'COMMITTED' }],
-        OutletDays: [{ outlet_day_id: 'day-1', outlet_id: 'outlet-1', business_date: '2026-12-31', status: 'CLOSED' }],
-        DailySales: [{ daily_sales_id: 'sales-1', outlet_day_id: 'day-1', status: 'APPROVED', gross_sales_amount: 1000, request_id: 'request-1' }],
-        StockReceipts: [
-          { receipt_id: 'receipt-a', outlet_id: 'outlet-1', outlet_day_id: 'day-1', procurement_type_snapshot: 'BUY_PUTUS', qty_received: 10, capital_unit_cost_snapshot: 20, request_id: 'request-1' },
-          { receipt_id: 'receipt-b', outlet_id: 'outlet-1', outlet_day_id: 'day-1', procurement_type_snapshot: 'TITIP_JUAL', qty_received: 5, capital_unit_cost_snapshot: '', request_id: 'request-1' }
-        ],
-        DailySalesLines: [{ sales_line_id: 'line-1', daily_sales_id: 'sales-1', product_id: 'product-1', qty_sold: 5, request_id: 'request-1' }],
-        SalesSourceAllocations: [
-          { sales_line_id: 'line-1', receipt_id: 'receipt-b', procurement_type_snapshot: 'TITIP_JUAL', supplier_right_amount: 100, request_id: 'request-1' }
-        ],
-        Expenses: [{ expense_id: 'expense-1', outlet_day_id: 'day-1', amount: 50, request_id: 'request-1' }]
-      };
-      return data[table] || [];
-    },
-    opReadCommitted_: (table) => {
-      const rows = (data[table] || []);
-      return table === 'StockMovements' ? [
-        { receipt_id: 'receipt-a', outlet_day_id: 'day-1', movement_type: 'EXPIRED_LOSS', qty_delta: -2, responsible_party: 'BUSINESS', request_id: 'request-1' }
-      ] : rows;
-    },
+    dbReadObjects_: (table) => data[table] || [],
     dateOnly_: (value) => String(value).slice(0, 10)
   };
   vm.runInNewContext(source, context);
