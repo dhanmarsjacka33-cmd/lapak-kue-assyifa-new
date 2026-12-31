@@ -14,6 +14,7 @@
 
   const MUTATING_ACTIONS = new Set(["auth.login","auth.logout","auth.changePassword","outlets.save","employees.save","employees.disable","products.save","products.archive","suppliers.save","suppliers.archive","agreements.save","agreements.deactivate","attendance.clockIn","attendance.clockOut","stock.plan.save","stock.receive","stock.damage.record","sales.draft.save","dailyReport.stockDisposition.save","dailyReport.submit","dailyReport.approve","dailyReport.reject","expenseCategories.save","expenses.create","supplierPayments.create","cash.movement.create","cashAdvance.request","cashAdvance.decide","cashAdvance.disburse","earnings.adjust","earnings.withdrawal.request","earnings.withdrawal.pay","earnings.withdrawal.reject","orders.create","orders.status.update","orders.cancel"]);
   const PENDING_OPERATION_KEY_PREFIX = "lapak.pendingOperation.";
+  const TRANSACTION_ACTIONS = new Set(["outlets.save","employees.save","employees.disable","products.save","products.archive","suppliers.save","suppliers.archive","agreements.save","agreements.deactivate","attendance.clockIn","attendance.clockOut","stock.plan.save","stock.receive","stock.damage.record","sales.draft.save","dailyReport.stockDisposition.save","dailyReport.submit","dailyReport.approve","dailyReport.reject","expenseCategories.save","expenses.create","supplierPayments.create","cash.movement.create","cashAdvance.request","cashAdvance.decide","cashAdvance.disburse","earnings.adjust","earnings.withdrawal.request","earnings.withdrawal.pay","earnings.withdrawal.reject","orders.create","orders.status.update","orders.cancel"]);
 
   function pendingOperationStorageKey(userId) {
     return PENDING_OPERATION_KEY_PREFIX + encodeURIComponent(String(userId || "unknown"));
@@ -196,7 +197,7 @@
       }
       return response.data || {};
     } catch (error) {
-      if (error.uncertain) {
+      if (error.uncertain && TRANSACTION_ACTIONS.has(action)) {
         persistPendingOperation({
           requestId: requestId, action: action, payload: payload || {},
           userId: state.user ? String(state.user.userId) : "",
