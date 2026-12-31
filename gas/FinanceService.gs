@@ -84,11 +84,35 @@ function financeExpensesCreate_(context, payload, request) {
   });
 }
 
+function financeSupplierPayablesList_(context, payload) {
+  const outletId = mdText_(payload.outletId, "Lapak", 80, true);
+  assertOutletAccess_(context, outletId);
+  const suppliers = dbReadObjects_("Suppliers");
+  const ledger = opReadCommitted_("SupplierPayablesLedger").filter(function (row) {
+    return String(row.outlet_id) === outletId;
+  });
+  return suppliers.filter(function (supplier) {
+    const balance = ledger.filter(function (row) { return String(row.supplier_id) === String(supplier.supplier_id); })
+      .reduce(function (sum, row) { return sum + Number(row.amount_signed || 0); }, 0);
+    return balance > 0;
+  }).map(function (supplier) {
+    const rows = ledger.filter(function (row) { return String(row.supplier_id) === String(supplier.supplier_id) && Number(row.amount_signed || 0) > 0; });
+    return {
+      supplierId: String(supplier.supplier_id), supplierName: String(supplier.supplier_name),
+      phone: String(supplier.phone || ""),
+      outstandingAmount: rows.reduce(function (sum, row) { return sum + Number(row.amount_signed || 0); }, 0) -
+        opReadCommitted_("SupplierPayablesLedger").filter(function (row) {
+          return String(row.supplier_id) === String(supplier.supplier_id) && String(row.outlet_id) === outletId && Number(row.amount_signed || 0) < 0;
+        }).reduce(function (sum, row) { return sum + Math.abs(Number(row.amount_signed || 0)); }, 0)
+    };
+  }).filter(function (row) { return row.outstandingAmount > 0; }).sort(function (a, b) { return a.supplierName.localeCompare(b.supplierName); });
+}
+
 function financeSupplierPaymentsCreate_(context, payload, request) {
   return runIdempotentWrite_(request, context.user, function (requestId) {
     const outletId = mdText_(payload.outletId, "Lapak", 80, true);
     const supplierId = mdText_(payload.supplierId, "Supplier", 80, true);
-    const agreementId = mdText_(payload.agreementId, "Kesepakatan supplier", 80, true);
+    const agreementId = mdText_(payload.agreementId, "Kesepakatan supplier", 80, false);
     const amount = opPositiveInteger_(payload.amount, "Nominal pembayaran supplier");
     const paidAt = String(payload.paidAt || serverTimeIso_());
     const date = mdDate_(paidAt.slice(0, 10), "Tanggal pembayaran", mdToday_());
@@ -99,12 +123,15 @@ function financeSupplierPaymentsCreate_(context, payload, request) {
     if (String(context.user.role) === "EMPLOYEE" && paidFrom !== "OUTLET_WALLET") throw appError_("FORBIDDEN", "Karyawan hanya dapat membayar supplier dari dompet lapak.");
     if (paidFrom === "BANK" && method !== "TRANSFER") throw appError_("VALIDATION_ERROR", "Pembayaran dari rekening bank harus menggunakan transfer.");
     if (paidFrom === "OUTLET_WALLET" && method !== "CASH") throw appError_("VALIDATION_ERROR", "Pembayaran dari dompet lapak harus berupa uang tunai.");
+    if (paidFrom === "CENTRAL_CASH" && method !== "CASH") throw appError_("VALIDATION_ERROR", "Pembayaran dari kas pusat fisik harus menggunakan tunai.");
     const day = opEnsureOutletDay_(context, outletId, date);
     const supplier = mdFind_("Suppliers", "supplier_id", supplierId);
-    if (!supplier || !isTrue_(supplier.is_active)) throw appError_("VALIDATION_ERROR", "Supplier tidak aktif atau tidak ditemukan.");
-    const agreement = mdFind_("ProductSupplierTerms", "terms_id", agreementId);
-    if (!agreement || String(agreement.supplier_id || "") !== supplierId || agreement.procurement_type !== "TITIP_JUAL") {
-      throw appError_("VALIDATION_ERROR", "Pembayaran supplier hanya dapat dikaitkan dengan kesepakatan Titip Jual yang sesuai.");
+    if (!supplier || supplier.supplier_type !== "EXTERNAL") throw appError_("VALIDATION_ERROR", "Pembayaran hanya untuk supplier Titip Jual, bukan kontak pemasok Beli Putus.");
+    if (agreementId) {
+      const agreement = mdFind_("ProductSupplierTerms", "terms_id", agreementId);
+      if (!agreement || String(agreement.supplier_id || "") !== supplierId || agreement.procurement_type !== "TITIP_JUAL") {
+        throw appError_("VALIDATION_ERROR", "Kesepakatan harus merupakan hubungan Titip Jual dengan supplier ini.");
+      }
     }
     const outlet = mdFind_("Outlets", "outlet_id", outletId);
     const account = paidFrom === "OUTLET_WALLET" ?
@@ -112,11 +139,30 @@ function financeSupplierPaymentsCreate_(context, payload, request) {
       opEnsureMoneyAccount_(paidFrom, "");
     if (!account) throw appError_("DATABASE_NOT_CONFIGURED", "Akun pembayaran tidak ditemukan.");
     if (opAccountBalance_(account.money_account_id) < amount) throw appError_("BALANCE_EXCEEDED", "Saldo akun pembayaran tidak mencukupi.");
-    const payableBalance = opReadCommitted_("SupplierPayablesLedger").filter(function (row) {
+
+    const ledgerRows = opReadCommitted_("SupplierPayablesLedger").filter(function (row) {
       return String(row.supplier_id) === supplierId && String(row.outlet_id) === outletId;
-    }).reduce(function (sum, row) { return sum + Number(row.amount_signed || 0); }, 0);
-    if (payableBalance <= 0) throw appError_("NO_OUTSTANDING_PAYABLE", "Supplier ini tidak memiliki kewajiban yang belum dibayar pada lapak tersebut.");
+    });
+    const paidByEntry = {};
+    dbReadObjects_("SupplierPaymentLines").forEach(function (line) {
+      if (line.payable_entry_id) {
+        const id = String(line.payable_entry_id);
+        paidByEntry[id] = (paidByEntry[id] || 0) + Number(line.amount || 0);
+      }
+    });
+    const openEntries = ledgerRows.filter(function (row) {
+      return Number(row.amount_signed || 0) > 0;
+    }).map(function (row) {
+      return {
+        entry: row,
+        openAmount: Math.max(0, Number(row.amount_signed || 0) - Number(paidByEntry[String(row.payable_entry_id)] || 0))
+      };
+    }).filter(function (row) { return row.openAmount > 0; })
+      .sort(function (a, b) { return String(a.entry.created_at).localeCompare(String(b.entry.created_at)); });
+    const payableBalance = openEntries.reduce(function (sum, row) { return sum + row.openAmount; }, 0);
+    if (payableBalance <= 0) throw appError_("NO_OUTSTANDING_PAYABLE", "Supplier ini tidak memiliki kewajiban belum dibayar pada lapak tersebut.");
     if (amount > payableBalance) throw appError_("VALIDATION_ERROR", "Nominal pembayaran melebihi sisa kewajiban supplier pada lapak ini.");
+
     const paymentId = dbNewId_();
     dbAppendObjects_("SupplierPayments", [{
       supplier_payment_id: paymentId, supplier_id: supplierId, outlet_id: outletId,
@@ -126,21 +172,36 @@ function financeSupplierPaymentsCreate_(context, payload, request) {
       status: "COMPLETED", request_id: requestId
     }]);
     const moneyId = opAppendMoney_(account.money_account_id, day.outlet_day_id, "SUPPLIER_PAYMENT", "OUT", amount, method, "SUPPLIER_PAYMENT", paymentId, context.user.user_id, requestId);
-    const paymentLineId = dbNewId_();
-    dbAppendObjects_("SupplierPaymentLines", [{
-      payment_line_id: paymentLineId, supplier_payment_id: paymentId,
-      outlet_day_id: day.outlet_day_id, amount: amount,
-      payable_entry_id: "", request_id: requestId
-    }]);
-    dbAppendObjects_("SupplierPayablesLedger", [{
-      payable_entry_id: dbNewId_(), supplier_id: supplierId, outlet_id: outletId,
-      outlet_day_id: day.outlet_day_id, entry_type: "SUPPLIER_PAYMENT",
-      amount_signed: -amount, allocation_id: "", supplier_payment_line_id: paymentLineId,
-      reference_id: paymentId, created_by: context.user.user_id,
-      created_at: serverTimeIso_(), request_id: requestId
-    }]);
-    auditLog_(context.user.user_id, "supplierPayment.created", "SupplierPayments", paymentId, { payableBalanceBefore: payableBalance }, { amount: amount, payableBalanceAfter: payableBalance - amount, moneyEntryId: moneyId }, requestId);
-    return { supplierPaymentId: paymentId, amount: amount, payableBalanceBefore: payableBalance, payableBalanceAfter: payableBalance - amount, paidFrom: paidFrom, method: method, moneyEntryId: moneyId };
+    let remainingPayment = amount;
+    const paymentLines = [];
+    openEntries.forEach(function (item) {
+      if (remainingPayment <= 0) return;
+      const allocated = Math.min(remainingPayment, item.openAmount);
+      const paymentLineId = dbNewId_();
+      dbAppendObjects_("SupplierPaymentLines", [{
+        payment_line_id: paymentLineId, supplier_payment_id: paymentId,
+        outlet_day_id: day.outlet_day_id, amount: allocated,
+        payable_entry_id: item.entry.payable_entry_id, request_id: requestId
+      }]);
+      dbAppendObjects_("SupplierPayablesLedger", [{
+        payable_entry_id: dbNewId_(), supplier_id: supplierId, outlet_id: outletId,
+        outlet_day_id: day.outlet_day_id, entry_type: "SUPPLIER_PAYMENT",
+        amount_signed: -allocated, allocation_id: item.entry.allocation_id || "",
+        supplier_payment_line_id: paymentLineId,
+        reference_id: item.entry.payable_entry_id, created_by: context.user.user_id,
+        created_at: serverTimeIso_(), request_id: requestId
+      }]);
+      paymentLines.push({ payableEntryId: String(item.entry.payable_entry_id), amount: allocated });
+      remainingPayment -= allocated;
+    });
+    auditLog_(context.user.user_id, "supplierPayment.created", "SupplierPayments", paymentId,
+      { payableBalanceBefore: payableBalance },
+      { amount: amount, payableBalanceAfter: payableBalance - amount, moneyEntryId: moneyId, allocations: paymentLines }, requestId);
+    return {
+      supplierPaymentId: paymentId, amount: amount,
+      payableBalanceBefore: payableBalance, payableBalanceAfter: payableBalance - amount,
+      paidFrom: paidFrom, method: method, moneyEntryId: moneyId, allocations: paymentLines
+    };
   });
 }
 
