@@ -185,12 +185,17 @@
     // Block rapid double-taps: each accidental tap would otherwise receive a
     // fresh request ID and could be interpreted as a separate transaction.
     const isTransactionAction = TRANSACTION_ACTIONS.has(action);
+    const requestingUserId = state.user ? String(state.user.userId) : "";
+    const logoutButton = isTransactionAction ? $("#logoutButton") : null;
     if (isTransactionAction && state.mutationInFlight) {
       const blocked = new Error("Transaksi lain sedang disimpan. Tunggu sampai prosesnya selesai sebelum menekan Simpan lagi.");
       blocked.appCode = "MUTATION_IN_PROGRESS";
       throw blocked;
     }
-    if (isTransactionAction) state.mutationInFlight = requestId;
+    if (isTransactionAction) {
+      state.mutationInFlight = requestId;
+      if (logoutButton) logoutButton.disabled = true;
+    }
     try {
       const response = await state.api.request(action, payload || {}, state.sessionToken, requestId);
       if (!response.ok) {
@@ -212,7 +217,7 @@
       if (error.uncertain && TRANSACTION_ACTIONS.has(action)) {
         persistPendingOperation({
           requestId: requestId, action: action, payload: payload || {},
-          userId: state.user ? String(state.user.userId) : "",
+          userId: requestingUserId,
           createdAt: new Date().toISOString()
         });
       }
@@ -221,6 +226,7 @@
       if (isTransactionAction && state.mutationInFlight === requestId) {
         state.mutationInFlight = null;
       }
+      if (logoutButton) logoutButton.disabled = false;
     }
   }
 
