@@ -535,6 +535,12 @@ test('API envelope validation rejects malformed IDs, unknown actions, oversized 
   assert.doesNotThrow(() => context.validateRequest_(valid));
   assert.throws(() => context.validateRequest_(Object.assign({}, valid, { requestId: 'short' })), (error) => error.appCode === 'INVALID_REQUEST');
   assert.throws(() => context.validateRequest_(Object.assign({}, valid, { action: 'unknown.action' })), (error) => error.appCode === 'INVALID_REQUEST');
+  for (const action of ['constructor', 'toString', '__proto__']) {
+    assert.throws(
+      () => context.validateRequest_(Object.assign({}, valid, { action })),
+      (error) => error.appCode === 'INVALID_REQUEST'
+    );
+  }
   assert.throws(() => context.validateRequest_(Object.assign({}, valid, { payload: [] })), (error) => error.appCode === 'INVALID_REQUEST');
   assert.throws(() => context.validateRequest_(Object.assign({}, valid, { payload: { detail: 'x'.repeat(300) } })), (error) => error.appCode === 'INVALID_REQUEST');
 });
