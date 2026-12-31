@@ -1009,7 +1009,11 @@
     const outlets = state.outlets;
     const outletId = state.selectedOutletId || (outlets[0] && outlets[0].outletId);
     const summary = outletId ? await apiCall("cash.summary.get", { outletId: outletId, fromDate: "2000-01-01", toDate: state.businessDate }) : {};
-    const categories = await apiCall("expenseCategories.list", { activeOnly: true });
+    const [categories, payables] = await Promise.all([
+      apiCall("expenseCategories.list", { activeOnly: true }),
+      outletId ? apiCall("supplierPayables.list", { outletId: outletId }) : Promise.resolve({ suppliers: [] })
+    ]);
+    const suppliersDue = payables.suppliers || [];
     root.innerHTML = moduleHeader("Keuangan dan kas", "Dompet fisik, QRIS/transfer, kas pusat, dan rekening ditampilkan terpisah.") +
       '<form id="financeContextForm" class="module-card module-form">' + moduleDateOutletFields(false) + '<button class="button button-quiet" type="submit">Muat saldo lapak</button></form>' +
       '<div class="module-grid"><div class="metric"><small>Dompet fisik lapak</small><strong>' + money(summary.physicalWallet && summary.physicalWallet.balance) + '</strong></div>' +
@@ -1019,6 +1023,15 @@
       '<div class="field"><label>Jenis mutasi</label><select name="movementType"><option value="FLOAT_IN">Kas masuk / tambah uang kecil</option><option value="CASH_REMIT_TO_CENTRAL">Setor tunai ke pusat</option><option value="CENTRAL_TRANSFER_TO_OUTLET">Transfer kas pusat ke lapak</option><option value="QRIS_TF_SETTLEMENT">QRIS/TF sudah masuk rekening</option><option value="ADMIN_ADJUSTMENT">Koreksi kas Admin</option></select></div>' +
       '<div class="inline-fields"><div class="field"><label>Nominal</label><input name="amount" type="number" min="1" step="1" required></div><div class="field"><label>Arah koreksi (khusus Admin)</label><select name="direction"><option value="IN">Uang masuk</option><option value="OUT">Uang keluar</option></select></div></div>' +
       '<div class="field"><label>Keterangan</label><input name="note" required></div><button class="button button-primary" type="submit">Simpan mutasi</button></form></div>' +
+      '<div class="module-card"><h4>Pembayaran supplier Titip Jual</h4>' +
+      (suppliersDue.length ? '<form id="adminSupplierPaymentForm" class="module-form"><div class="field"><label>Supplier yang memiliki tagihan</label><select name="supplierId" required>' +
+        suppliersDue.map((item) => '<option value="' + escapeHtml(item.supplierId) + '" data-outstanding="' + Number(item.outstandingAmount) + '">' + escapeHtml(item.supplierName + " · sisa " + money(item.outstandingAmount)) + '</option>').join("") + '</select></div>' +
+        '<div class="inline-fields"><div class="field"><label>Nominal dibayar</label><input name="amount" type="number" min="1" step="1" required></div>' +
+        '<div class="field"><label>Sumber pembayaran</label><select name="paidFrom"><option value="CENTRAL_CASH">Kas pusat (tunai)</option><option value="BANK">Rekening bank (transfer)</option><option value="OUTLET_WALLET">Dompet lapak (tunai)</option></select></div></div>' +
+        '<div class="field"><label>Catatan</label><input name="note" placeholder="Opsional"></div><p class="input-help">Pembayaran mengurangi kas dan sisa tagihan, bukan laba untuk kedua kalinya. Admin dapat melunasi kewajiban dari kas pusat atau rekening bank.</p>' +
+        '<button class="button button-primary" type="submit">Simpan pembayaran supplier</button></form>' :
+        '<div class="empty-state">Tidak ada sisa tagihan supplier untuk lapak ini.</div>') +
+      '</div>' +
       '<div class="module-card"><h4>Pengeluaran operasional</h4><form id="expenseForm" class="module-form">' +
       '<div class="field"><label>Kategori</label><select name="categoryId" required>' + (categories.categories || []).map((item) => '<option value="' + escapeHtml(item.categoryId) + '">' + escapeHtml(item.name) + '</option>').join("") + '</select></div>' +
       '<div class="inline-fields"><div class="field"><label>Nominal</label><input name="amount" type="number" min="1" step="1" required></div><div class="field"><label>Dibayar dari</label><select name="paidFrom"><option value="OUTLET_WALLET">Dompet lapak</option><option value="CENTRAL_CASH">Kas pusat</option></select></div></div>' +
@@ -1032,6 +1045,27 @@
         const payload = { outletId: state.selectedOutletId, businessDate: state.businessDate, movementType: form.querySelector('[name="movementType"]').value, amount: form.querySelector('[name="amount"]').value, direction: form.querySelector('[name="direction"]').value, note: form.querySelector('[name="note"]').value };
         await apiCall("cash.movement.create", payload);
         renderSuccess("Mutasi kas berhasil dicatat."); await renderAdminFinance(root);
+      } catch (error) { renderError(error.message); }
+    });
+    if ($("#adminSupplierPaymentForm")) $("#adminSupplierPaymentForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const supplierOption = form.querySelector('[name="supplierId"] option:checked');
+      const amount = Number(form.querySelector('[name="amount"]').value || 0);
+      const outstanding = Number(supplierOption && supplierOption.dataset.outstanding || 0);
+      const paidFrom = form.querySelector('[name="paidFrom"]').value;
+      if (amount <= 0 || amount > outstanding) { renderError("Pembayaran harus lebih dari nol dan tidak melebihi sisa tagihan."); return; }
+      try {
+        await apiCall("supplierPayments.create", {
+          outletId: state.selectedOutletId,
+          supplierId: form.querySelector('[name="supplierId"]').value,
+          amount: amount, paidFrom: paidFrom,
+          method: paidFrom === "BANK" ? "TRANSFER" : "CASH",
+          paidAt: new Date().toISOString(),
+          note: form.querySelector('[name="note"]').value
+        });
+        renderSuccess("Pembayaran supplier berhasil dicatat dan dialokasikan ke tagihan asal.");
+        await renderAdminFinance(root);
       } catch (error) { renderError(error.message); }
     });
     $("#expenseForm").addEventListener("submit", async (event) => {
