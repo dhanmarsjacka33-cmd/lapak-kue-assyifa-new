@@ -93,7 +93,7 @@ function payrollCashAdvanceDecide_(context, payload, request) {
     if (decision === "APPROVE") {
       const amount = mdMoney_(payload.amountApproved === undefined || payload.amountApproved === "" ? row.amount_requested : payload.amountApproved, "Nominal yang disetujui", false);
       if (amount > Number(row.amount_requested)) throw appError_("VALIDATION_ERROR", "Nominal yang disetujui tidak boleh melebihi pengajuan.");
-      dbUpdateByKey_("CashAdvanceRequests", "advance_request_id", id, {
+      dbUpdateRequired_("CashAdvanceRequests", "advance_request_id", id, {
         amount_approved: amount, status: "APPROVED",
         decided_by: context.user.user_id, decided_at: serverTimeIso_(),
         note: [row.note, "Keputusan Admin: " + note].filter(Boolean).join("\n")
@@ -101,7 +101,7 @@ function payrollCashAdvanceDecide_(context, payload, request) {
       auditLog_(context.user.user_id, "cashAdvance.approved", "CashAdvanceRequests", id, { status: row.status }, { amountApproved: amount, note: note }, requestId);
       return { requestId: id, status: "APPROVED", amountApproved: amount };
     }
-    dbUpdateByKey_("CashAdvanceRequests", "advance_request_id", id, {
+    dbUpdateRequired_("CashAdvanceRequests", "advance_request_id", id, {
       status: "REJECTED", decided_by: context.user.user_id, decided_at: serverTimeIso_(),
       note: [row.note, "Ditolak Admin: " + note].filter(Boolean).join("\n")
     });
@@ -144,7 +144,7 @@ function payrollCashAdvanceDisburse_(context, payload, request) {
       paid_by: context.user.user_id, paid_at: paidAt,
       note: "Pencairan kasbon " + id, request_id: requestId
     }]);
-    dbUpdateByKey_("CashAdvanceRequests", "advance_request_id", id, {
+    dbUpdateRequired_("CashAdvanceRequests", "advance_request_id", id, {
       status: "DISBURSED", paid_from_account_id: source.account.money_account_id,
       money_entry_id: moneyId, disbursed_at: serverTimeIso_()
     });
@@ -270,7 +270,7 @@ function payrollWithdrawalPay_(context, payload, request) {
       paid_by: context.user.user_id, paid_at: paidAt,
       note: String(row.note || ""), request_id: requestId
     }]);
-    dbUpdateByKey_("EmployeePayoutRequests", "payout_request_id", id, {
+    dbUpdateRequired_("EmployeePayoutRequests", "payout_request_id", id, {
       status: "PAID", decided_by: context.user.user_id,
       decided_at: serverTimeIso_(), payout_id: payoutId
     });
