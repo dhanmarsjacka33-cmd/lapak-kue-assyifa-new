@@ -35,6 +35,12 @@ function mdToday_() {
   return Utilities.formatDate(serverNow_(), APP_CONFIG.TIMEZONE, "yyyy-MM-dd");
 }
 
+function mdPreviousDate_(value) {
+  const date = new Date(String(value).slice(0, 10) + "T00:00:00+07:00");
+  date.setDate(date.getDate() - 1);
+  return Utilities.formatDate(date, APP_CONFIG.TIMEZONE, "yyyy-MM-dd");
+}
+
 function mdNextCode_(tableName, columnName, prefix) {
   const rows = dbReadObjects_(tableName);
   let max = 0;
@@ -235,7 +241,7 @@ function masterEmployeesSave_(context, payload, request) {
     currentAccess.forEach(function (row) {
       if (outletIds.indexOf(String(row.outlet_id)) < 0 || !active) {
         dbUpdateByKey_("EmployeeOutletAccess", "access_id", row.access_id, {
-          is_active: false, valid_to: mdToday_()
+          is_active: false, valid_to: mdPreviousDate_(mdToday_())
         });
       }
     });
@@ -253,17 +259,15 @@ function masterEmployeesSave_(context, payload, request) {
       payload.payRates.forEach(function (rate) {
         const outletId = String(rate.outletId || "");
         if (outletIds.indexOf(outletId) < 0) throw appError_("VALIDATION_ERROR", "Tarif harus terkait lapak yang ditugaskan.");
-        const fullDay = mdMoney_(rate.fullDayRate, "Tarif sehari penuh", true);
-        const halfDay = mdMoney_(rate.halfDayRate, "Tarif setengah hari", true);
+        const fullDay = mdMoney_(rate.fullDayRate, "Tarif sehari penuh", false);
+        const halfDay = mdMoney_(rate.halfDayRate, "Tarif setengah hari", false);
         const validFrom = mdDate_(rate.validFrom, "Tanggal berlaku tarif", mdToday_());
         const oldRate = dbFindOne_("EmployeeCompensationTerms", function (row) {
           return String(row.employee_id) === String(id) && String(row.outlet_id) === outletId && !row.valid_to;
         });
         if (!oldRate || Number(oldRate.full_day_rate) !== fullDay || Number(oldRate.half_day_rate) !== halfDay) {
           if (oldRate) {
-            const previousDay = new Date(validFrom + "T00:00:00+07:00");
-            previousDay.setDate(previousDay.getDate() - 1);
-            const to = Utilities.formatDate(previousDay, APP_CONFIG.TIMEZONE, "yyyy-MM-dd");
+            const to = mdPreviousDate_(validFrom);
             dbUpdateByKey_("EmployeeCompensationTerms", "compensation_id", oldRate.compensation_id, { valid_to: to });
           }
           dbAppendObjects_("EmployeeCompensationTerms", [{
@@ -450,10 +454,10 @@ function masterAgreementsSave_(context, payload, request) {
         (!existing || String(row.terms_id) !== String(existing.terms_id));
     });
     otherActive.forEach(function (row) {
-      dbUpdateByKey_("ProductSupplierTerms", "terms_id", row.terms_id, { is_active: false, valid_to: validFrom });
+      dbUpdateByKey_("ProductSupplierTerms", "terms_id", row.terms_id, { is_active: false, valid_to: mdPreviousDate_(validFrom) });
     });
     if (existing && isTrue_(existing.is_active)) {
-      dbUpdateByKey_("ProductSupplierTerms", "terms_id", existing.terms_id, { is_active: false, valid_to: validFrom });
+      dbUpdateByKey_("ProductSupplierTerms", "terms_id", existing.terms_id, { is_active: false, valid_to: mdPreviousDate_(validFrom) });
     }
 
     const id = dbNewId_();
