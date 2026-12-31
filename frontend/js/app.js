@@ -175,8 +175,8 @@
     const requestId = suppliedRequestId || createRequestId();
     const pending = state.pendingOperation;
     const isSamePendingRetry = pending && action === pending.action && requestId === pending.requestId;
-    if (pending && MUTATING_ACTIONS.has(action) && action !== "auth.logout" &&
-        action !== "operations.status.get" && !isSamePendingRetry) {
+    if (pending && MUTATING_ACTIONS.has(action) && action !== "auth.login" &&
+        action !== "auth.logout" && action !== "operations.status.get" && !isSamePendingRetry) {
       const blocked = new Error("Transaksi sebelumnya belum jelas statusnya. Periksa status terlebih dahulu sebelum mencatat transaksi baru.");
       blocked.appCode = "PENDING_OPERATION_UNRESOLVED";
       throw blocked;
