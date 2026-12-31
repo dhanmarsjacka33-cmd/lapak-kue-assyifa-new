@@ -554,6 +554,8 @@
       '<div class="metric"><small>Total penjualan tercatat</small><strong>' + money(data.totals && data.totals.grossSales || sales) + '</strong></div>' +
       '<div class="metric"><small>Stok tersedia</small><strong>' + stock + ' pcs</strong></div>' +
       '<div class="metric"><small>Laporan menunggu</small><strong>' + Number(data.pendingReports || 0) + '</strong></div>' +
+      '<div class="metric"><small>Kas gabungan tersedia</small><strong>' + money(data.totals && data.totals.cashConsolidated || 0) + '</strong></div>' +
+      '<div class="metric"><small>QRIS/TF belum settle</small><strong>' + money(data.totals && data.totals.qrisTransferAwaitingSettlement || 0) + '</strong></div>' +
       '<div class="metric"><small>Modal Beli Putus</small><strong>' + money(data.totals && data.totals.buyPutusCapitalCost || 0) + '</strong></div>' +
       '<div class="metric"><small>Hak supplier</small><strong>' + money(data.totals && data.totals.supplierRights || 0) + '</strong></div>' +
       '<div class="metric"><small>Pengeluaran</small><strong>' + money(data.totals && data.totals.operationalExpenses || 0) + '</strong></div>' +
