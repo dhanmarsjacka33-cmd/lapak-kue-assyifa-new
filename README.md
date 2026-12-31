@@ -2,7 +2,7 @@
 
 Aplikasi manajemen lapak kue pagi berbasis **GitHub Pages + Google Apps Script + Google Sheets**.
 
-> Status: **Foundation + Master Data / Stage 4.0**. Fondasi mencakup skema, bridge, login/sesi, pembatasan akses, dan operation journal. Master Data dan operasi harian mulai tersedia untuk lapak, karyawan, produk, supplier, serta kesepakatan produk–supplier. Modul transaksi operasional masih dalam tahap implementasi dan belum boleh dipakai untuk pencatatan produksi.
+> Status: **Foundation + Master Data / Stage 4.0**. Fondasi mencakup skema, bridge, login/sesi, pembatasan akses, dan operation journal. Master Data dan beberapa layanan operasional tersedia di kode; belum berarti siap digunakan sampai seluruh UI, integrasi GAS, dan skenario penerimaan lulus untuk lapak, karyawan, produk, supplier, serta kesepakatan produk–supplier. Modul transaksi operasional masih dalam tahap implementasi dan belum boleh dipakai untuk pencatatan produksi.
 
 ## Arsitektur
 
