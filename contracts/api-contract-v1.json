@@ -665,6 +665,17 @@
       "returns": "advance request status PENDING"
     },
     {
+      "action": "payroll.requests.list",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": false,
+      "payload": {
+        "status": "optional PENDING|APPROVED|REJECTED|DISBURSED|PAID|ALL"
+      },
+      "returns": "pending and historical cash advance and withdrawal requests"
+    },
+    {
       "action": "cashAdvance.review",
       "roles": [
         "ADMIN"
@@ -756,6 +767,18 @@
         "paidAt": "ISO-8601"
       },
       "returns": "confirmed withdrawal and reduced available earnings balance"
+    },
+    {
+      "action": "earnings.withdrawal.reject",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": true,
+      "payload": {
+        "withdrawalRequestId": "UUID",
+        "reason": "required string"
+      },
+      "returns": "rejected withdrawal request without changing employee balance"
     },
     {
       "action": "dashboard.summary.get",
