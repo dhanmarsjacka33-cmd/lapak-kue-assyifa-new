@@ -179,6 +179,28 @@
   function escapeHtml(value) {
     return String(value === null || value === undefined ? "" : value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[ch]));
   }
+  function reconciliationFindingText(item) {
+    const product = String(item && item.productName || "Produk");
+    const supplier = String(item && item.supplierName || "");
+    const source = supplier ? product + " — " + supplier : product;
+    const number = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
+    switch (String(item && item.code || "")) {
+      case "SOURCE_NOT_COUNTED":
+        return "Belum dihitung: " + source + ".";
+      case "INVALID_REMAINING":
+        return "Jumlah sisa fisik tidak valid: " + source + ".";
+      case "INVALID_RETURN":
+        return "Jumlah retur tidak valid atau melebihi sisa fisik: " + source + ".";
+      case "RETURN_SHORTAGE":
+        return "Retur belum lengkap: " + number(item.quantity) + " unit dari " + source + " belum diterima supplier.";
+      case "SALES_STOCK_MISMATCH":
+        return "Jumlah terjual " + product + " tidak cocok: catatan penjualan " +
+          number(item.quantitySoldOnSales) + " unit, hasil hitung sumber " +
+          number(item.quantityDerivedFromSources) + " unit.";
+      default:
+        return "Perlu pemeriksaan manual: " + String(item && item.code || "kendala tidak teridentifikasi") + ".";
+    }
+  }
   function money(value) {
     return new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(Number(value || 0));
   }
@@ -1245,6 +1267,7 @@
           panel.classList.remove("hidden");
           const sources = snap.stockReconciliation && snap.stockReconciliation.sources || [];
           const issues = snap.stockReconciliation && snap.stockReconciliation.issues || [];
+          const warnings = snap.stockReconciliation && snap.stockReconciliation.warnings || [];
           const cash = snap.cashReconciliation || {};
           const payment = snap.paymentTotals || {};
           const lines = snap.lines || [];
@@ -1260,8 +1283,13 @@
             (lines.length ? lines.map((line) => '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(line.productName || "Produk") + '</strong><small>' + Number(line.quantity || 0) + ' unit × ' + money(line.unitPrice) + '</small></div><strong>' + money(line.gross) + '</strong></div>').join("") : '<div class="empty-state">Tidak ada baris penjualan.</div>') +
             '</div><h4>Rekonsiliasi stok per sumber</h4><div class="data-list">' +
             sources.map((item) => '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(item.productName) + '</strong><small>' + escapeHtml(item.supplierName) + ' · Awal ' + item.quantityBeforeClose + ' · Terjual ' + item.quantitySold + ' · Sisa ' + item.quantityRemaining + ' · Retur ' + item.quantityReturned + '</small></div><span class="status-chip">' + escapeHtml(item.disposition) + '</span></div>').join("") +
-            '</div><div class="callout">' + (issues.length ? "Ada selisih rekonsiliasi: " + issues.length + " masalah." : "Rekonsiliasi sumber stok tidak menemukan selisih.") +
+            '</div><div class="callout">' + (issues.length ? "Ada " + issues.length + " kendala rekonsiliasi yang harus diperbaiki." : "Tidak ada kendala rekonsiliasi yang menghalangi pemeriksaan.") +
+            (warnings.length ? " Terdapat " + warnings.length + " peringatan yang perlu ditinjau Admin." : "") +
             (cash.note ? " Keterangan selisih kas: " + escapeHtml(cash.note) : "") + '</div>' +
+            (issues.length || warnings.length ? '<div class="data-list reconciliation-findings">' +
+              issues.map((item) => '<div class="data-row"><div class="data-row-main"><strong>Kendala</strong><small>' + escapeHtml(reconciliationFindingText(item)) + '</small></div></div>').join("") +
+              warnings.map((item) => '<div class="data-row"><div class="data-row-main"><strong>Peringatan</strong><small>' + escapeHtml(reconciliationFindingText(item)) + '</small></div></div>').join("") +
+              '</div>' : '') +
             '<div class="field"><label>Catatan Admin</label><textarea id="adminReportNote" placeholder="Wajib bila ada selisih retur."></textarea></div>' +
             (detail.status === "SUBMITTED" ? '<div class="form-actions"><button class="button button-primary" type="button" id="approveReportButton">Setujui laporan</button><button class="button button-quiet" type="button" id="rejectReportButton">Minta koreksi</button></div>' : '<div class="callout">Laporan tidak lagi menunggu persetujuan.</div>');
           if ($("#approveReportButton")) $("#approveReportButton").addEventListener("click", async () => {

@@ -305,6 +305,21 @@ test('HTML/PWA assets preserve mobile and security foundations', () => {
   assert.equal(manifest.icons[0].type, 'image/svg+xml');
 });
 
+test('Admin reconciliation findings explain actionable stock and sales discrepancies', () => {
+  const app = read('frontend/js/app.js');
+  const start = app.indexOf('  function reconciliationFindingText(item) {');
+  const end = app.indexOf('\n  function money(', start);
+  assert.ok(start >= 0 && end > start, 'reconciliation finding formatter must exist');
+  const context = {};
+  vm.runInNewContext(app.slice(start, end) + '\nthis.reconciliationFindingText = reconciliationFindingText;', context);
+
+  assert.match(context.reconciliationFindingText({ code: 'SOURCE_NOT_COUNTED', productName: 'Roti Cokelat', supplierName: 'Supplier A' }), /Belum dihitung: Roti Cokelat — Supplier A/);
+  assert.match(context.reconciliationFindingText({ code: 'RETURN_SHORTAGE', productName: 'Roti', supplierName: 'Supplier B', quantity: 3 }), /3 unit .* belum diterima supplier/);
+  assert.match(context.reconciliationFindingText({ code: 'SALES_STOCK_MISMATCH', productName: 'Donat', quantitySoldOnSales: 10, quantityDerivedFromSources: 8 }), /catatan penjualan 10 unit, hasil hitung sumber 8 unit/);
+  assert.match(app, /const warnings = snap\.stockReconciliation && snap\.stockReconciliation\.warnings \|\| \[\]/);
+  assert.match(app, /warnings\.map\(\(item\) => '<div class="data-row"><div class="data-row-main"><strong>Peringatan/);
+});
+
 test('frontend CSS includes accessible focus states and mobile touch target sizing', () => {
   const css = read('frontend/styles.css');
   assert.match(css, /:focus-visible/);
