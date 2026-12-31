@@ -1,33 +1,83 @@
-# Arsitektur dan batas implementasi
+# Arsitektur aplikasi
 
-## Pilihan teknologi
+## Komponen utama
 
-- Frontend: HTML/CSS/JavaScript statis; dipublikasikan via GitHub Pages.
-- Transport: iframe HtmlService, `postMessage` dengan pemeriksaan `event.source` dan exact origin, lalu `google.script.run`.
-- Backend: Google Apps Script V8.
-- Database: satu Google Spreadsheet pusat; 32 tab yang dibuat dari schema contract.
-- Session: bearer token opaque; yang disimpan di sheet hanya hash token.
+- **Frontend:** HTML/CSS/JavaScript statis sebagai PWA; diterbitkan melalui GitHub Pages.
+- **Transport:** iframe Google Apps Script HtmlService, `postMessage` dengan validasi origin dan ancestry frame, lalu `google.script.run`.
+- **Backend:** Google Apps Script V8.
+- **Database:** satu Google Spreadsheet pusat, schema 1.2.5 berisi 38 tabel dan 382 kolom.
+- **API:** 61 action pada `contracts/api-contract-v1.json`, diregistrasikan dalam `gas/ApiActions.gs` dan diarahkan oleh `gas/ApiRouter.gs`.
+- **Session:** bearer token opaque; hanya hash token disimpan pada sheet.
+- **PWA:** service worker meng-cache shell statis same-origin. Respons transaksi/API tidak disimpan di cache aplikasi.
 
-## Kenapa bridge
+## Alur request
 
-Halaman GitHub Pages tidak menjalankan `google.script.run` secara langsung. Halaman itu mengirim pesan terstruktur ke iframe HtmlService yang berasal dari deployment GAS. Bridge memvalidasi origin dan sumber pesan sebelum meneruskan request ke fungsi publik tunggal `bridgeDispatch`.
+1. Frontend membuat envelope berisi `protocolVersion`, `requestId`, action, payload, dan session token bila sudah login.
+2. Frontend mengirim pesan ke frame GAS dan memvalidasi balasan berdasarkan sumber frame dan origin yang dikenali.
+3. Bridge hanya menerima pesan dari `window.top` dan origin yang terdapat dalam `APP_ORIGIN_ALLOWLIST`.
+4. Bridge meneruskan envelope ke fungsi publik tunggal `bridgeDispatch`.
+5. Router memvalidasi request, memeriksa session, lalu menerapkan role yang ditetapkan pada registry API.
+6. Service handler memvalidasi hak akses outlet dan aturan domain sebelum membaca atau menulis data.
 
-`ALLOWALL` digunakan agar iframe dapat dimuat lintas domain. Ini memperluas permukaan clickjacking; karena itu origin allowlist, `event.source`, CSP frontend, dan iframe URL tetap harus dikendalikan. Jangan memakai `postMessage('*')`.
+Origin allowlist harus berisi minimal satu origin HTTPS yang tepat, tanpa path. Jangan menggunakan wildcard atau origin yang tidak dibutuhkan. `ALLOWALL` diperlukan agar iframe dapat dimuat lintas domain, sehingga validasi sumber pesan, origin, dan konfigurasi iframe wajib dipertahankan.
 
-## Batas konsistensi Sheets
+## Autentikasi dan sesi
 
-Google Sheets bukan database transaksional ACID lintas tab. Operation journal menyediakan commit marker logis:
+- Password menggunakan PBKDF2-HMAC-SHA256 dengan salt unik dan 120.000 iterasi saat ini.
+- Token sesi acak/opaque; yang disimpan di sheet adalah hash token.
+- Masa sesi dibatasi maksimal 30 hari dan dapat dipendekkan melalui Script Property `SESSION_TTL_DAYS`.
+- Login gagal dibatasi melalui Script Cache.
+- Password berubah atau akun dinonaktifkan menyebabkan sesi terkait dicabut.
+- Perubahan password menggunakan lock untuk menghindari dua perubahan akun yang saling menimpa.
 
-1. validasi session/role/outlet/payload;
-2. critical section singkat dengan `LockService`;
-3. cek `request_id` + hash payload;
-4. tulis status `PREPARED`;
-5. tulis baris domain yang menyimpan `request_id` sama;
-6. tulis `COMMITTED` sebagai langkah terakhir;
-7. laporan hanya membaca baris dari operasi `COMMITTED`.
+PBKDF2 masih harus diukur pada runtime Apps Script yang akan dipakai. Jangan menurunkan jumlah iterasi hanya untuk mempercepat login tanpa evaluasi keamanan.
 
-Jika proses berhenti sebelum langkah 6, baris parsial harus tetap tersembunyi dan ditangani recovery; tidak boleh dihapus diam-diam. Helper saat ini tersedia, tetapi belum semua modul transaksi yang menggunakannya.
+## Konsistensi transaksi di Google Sheets
 
-## Pengukuran performa
+Google Sheets tidak menyediakan transaksi ACID lintas sheet. Layanan transaksi menggunakan journal logis:
 
-Target p95 awal dari kontrak: bootstrap 2 detik, absensi 2 detik, stok/penjualan 3 detik, submit laporan 5 detik, dashboard 3 detik. Target ini belum teruji pada deployment. Uji 4, 8, dan 12 pengguna bersamaan.
+1. validasi sesi, role, outlet, dan payload;
+2. memperoleh `LockService.getScriptLock()` untuk critical section;
+3. memeriksa ID request dan hash action/payload;
+4. mencatat status `PREPARED`;
+5. menulis baris domain dengan `request_id` yang sama;
+6. menulis status `COMMITTED` sebagai penanda akhir;
+7. pembacaan transaksi menghormati commit marker.
+
+Status journal:
+
+| Status | Makna | Kebijakan |
+|---|---|---|
+| `PREPARED` | Request sudah dicatat, tetapi penyelesaian belum terlihat | Tidak dijalankan ulang otomatis; perlu pemeriksaan |
+| `COMMITTED` | Penulisan selesai dan hasil tersimpan | Replay dengan request/payload sama mengembalikan hasil yang sama |
+| `FAILED_VALIDATION` | Validasi gagal sebelum penulisan data dimulai | Form dapat diperbaiki dan dikirim dengan request ID baru |
+| `FAILED_RECOVERY` | Penulisan sudah dimulai sebelum error | Tidak dianggap aman untuk retry; perlu pemeriksaan manual |
+
+Action `operations.recovery.list` hanya untuk Admin dan hanya membaca daftar `PREPARED` serta `FAILED_RECOVERY`. Endpoint ini tidak melakukan rollback, replay, atau mengubah status. Jangan menghapus baris journal untuk menyelesaikan kasus tidak pasti.
+
+## Migrasi dan inspeksi database
+
+- `dbSchemaInspection_()` memeriksa sheet, header, dan metadata versi tanpa menulis.
+- `healthCheckManually_()` bersifat read-only.
+- `dbMigrateSchemaManually_()` memeriksa seluruh target sheet sebelum perubahan pertama.
+- Migrasi hanya membuat sheet yang belum ada atau menambahkan suffix header yang hilang.
+- Header kosong di tengah, urutan berbeda, kolom asing, atau data tanpa header menyebabkan migrasi berhenti.
+- Sheet `Sheet1` bawaan hanya dapat dipakai ulang jika benar-benar kosong. Sheet yang berisi data tidak diganti namanya.
+
+Migrasi bukan pengganti backup. Selalu buat salinan spreadsheet dan verifikasi ID database sebelum menjalankan fungsi migrasi.
+
+## Batas performa dan kapasitas
+
+Setiap request backend berjalan dengan pembacaan sheet dan critical section yang diserialisasi oleh Script Lock untuk operasi tulis. Ini menjaga konsistensi logis tetapi berarti operasi tulis bersamaan akan antre. Pembacaan banyak tabel juga dapat melambat saat riwayat tumbuh.
+
+Target awal yang perlu diukur pada deployment nyata:
+
+| Alur | Target awal p95 |
+|---|---:|
+| Bootstrap | 2 detik |
+| Absensi | 2 detik |
+| Stok/penjualan | 3 detik |
+| Pengajuan laporan | 5 detik |
+| Dashboard | 3 detik |
+
+Target tersebut belum dibuktikan. Uji bertahap pada 4 dan 8 pengguna bersamaan, lalu lakukan stress test terkontrol. Jika antrean lock, ukuran sheet, atau latensi melewati ambang, evaluasi pengarsipan data dan pemisahan data historis sebelum jumlah pengguna bertambah.
