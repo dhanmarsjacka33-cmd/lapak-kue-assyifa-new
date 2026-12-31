@@ -1101,14 +1101,24 @@
   }
 
   async function renderAdminStaff(root) {
-    const employees = await apiCall("employees.list", { status: "ALL" });
-    const requestData = await apiCall("payroll.requests.list", { status: "ALL" });
+    const [employeesData, requestData, attendanceData] = await Promise.all([
+      apiCall("employees.list", { status: "ALL" }),
+      apiCall("payroll.requests.list", { status: "ALL" }),
+      apiCall("attendance.list", { fromDate: "2000-01-01", toDate: state.businessDate })
+    ]);
+    const employees = employeesData;
     const requests = requestData.requests || [];
+    const attendances = attendanceData.attendances || [];
     root.innerHTML = moduleHeader("Administrasi karyawan", "Profil, penyesuaian penghasilan, kasbon dan penarikan.") +
       '<div class="module-card"><h4>Daftar karyawan</h4><div class="data-list">' +
       (employees.employees || []).map((item) => '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(item.name) + '</strong><small>' + escapeHtml(item.loginIdentifier || "Belum memiliki akun") +
         ' · ' + escapeHtml((item.outletNames || []).join(", ")) + ' · ' + escapeHtml(item.status) + '</small></div></div>').join("") +
       '</div><button class="button button-quiet" type="button" data-app-view="master-data">Kelola akun dan tarif di Master Data</button></div>' +
+      '<div class="module-card"><h4>Absensi dan kehadiran</h4><div class="data-list">' +
+      (attendances.length ? attendances.slice(0, 80).map((item) => '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(item.employeeName) + ' · ' + escapeHtml(item.outletName) + '</strong><small>' +
+        escapeHtml(formatDate(item.businessDate)) + ' · ' + escapeHtml(item.shiftType === "HALF" ? "Setengah hari" : "Sehari penuh") + ' · Masuk ' + escapeHtml(item.clockInAt) + ' · Keluar ' + escapeHtml(item.clockOutAt || "Belum") + '</small></div><span class="status-chip ' + (item.status === "COMPLETED" ? "good" : "warn") + '">' + escapeHtml(item.status) + '</span></div>').join("") :
+        '<div class="empty-state">Belum ada absensi tercatat pada periode ini.</div>') +
+      '</div></div>' +
       '<div class="module-card"><h4>Kasbon dan penarikan penghasilan</h4><div class="data-list">' +
       (requests.length ? requests.map((row) => '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(row.employeeName) + ' · ' + escapeHtml(row.type === "CASH_ADVANCE" ? "Kasbon" : "Penarikan") +
         '</strong><small>' + money(row.amountRequested) + ' · ' + escapeHtml(row.status) + ' · ' + escapeHtml(row.note || "") + '</small></div>' +
