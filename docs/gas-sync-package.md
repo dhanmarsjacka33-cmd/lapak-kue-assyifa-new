@@ -43,3 +43,15 @@ Bila tidak memakai Clasp, source pada folder `gas/` dapat dipindahkan melalui Ap
 ## Kondisi yang menghentikan proses
 
 Jangan menjalankan migrasi bila `headerProblems` berisi header yang tidak cocok, kolom kosong di tengah, atau data tanpa header. Jangan mengubah `SPREADSHEET_ID` sekadar agar health check menjadi hijau. Selidiki target dan source project terlebih dahulu.
+
+
+## Diagnostik pesan FEATURE_NOT_READY / backend route mismatch
+
+Pesan lama "Fitur ini belum diaktifkan. Fondasi autentikasi dan database sedang diuji terlebih dahulu." berarti request sudah lolos pemeriksaan registry API, tetapi ApiRouter.gs pada deployment tidak memiliki cabang route untuk action tersebut. Ini bukan indikasi bahwa password atau spreadsheet harus di-reset.
+
+Pada release v0.5.4:
+- Frontend memeriksa appVersion yang dikembalikan oleh app.bootstrap sebelum membuka dashboard.
+- Backend memakai kode BACKEND_ROUTE_MISSING dan menyertakan nama action saat ada route yang belum tersedia.
+- Jika versi backend lebih rendah dari v0.5.4, frontend menghentikan akses operasional dan meminta sinkronisasi source GAS lengkap.
+
+**Penting:** jangan hanya mengganti Config.gs atau ApiRouter.gs. Sinkronkan seluruh file pada folder gas/ dari paket release yang sama, termasuk ApiActions.gs, semua service handler, Bridge.html, dan appsscript.json. Setelah itu, edit deployment dengan opsi New version pada Web App yang Script ID-nya benar. URL /exec tetap sama ketika deployment yang sama diedit.

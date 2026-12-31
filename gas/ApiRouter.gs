@@ -97,5 +97,5 @@ function routeRequest_(request) {
   if (action === "orders.cancel") return ordersCancel_(context, request.payload || {}, request);
   if (action === "dashboard.summary.get") return financeDashboardSummary_(context, request.payload || {});
 
-  throw appError_("FEATURE_NOT_READY", "Fitur ini belum diaktifkan. Fondasi autentikasi dan database sedang diuji terlebih dahulu.");
+  throw appError_("BACKEND_ROUTE_MISSING", "Backend GAS " + APP_CONFIG.APP_VERSION + " mengenali action \"" + action + "\" tetapi belum memiliki route. Sinkronkan seluruh file source folder gas dari rilis yang sama, lalu deploy New version.", false, { action: action, appVersion: APP_CONFIG.APP_VERSION });
 }

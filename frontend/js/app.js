@@ -104,6 +104,40 @@
     $("#mobileMorePanel").classList.add("hidden");
   }
 
+  function compareVersionParts_(left, right) {
+    const parse = (value) => String(value || "").split(".").map((part) => {
+      const number = Number.parseInt(part, 10);
+      return Number.isFinite(number) ? number : 0;
+    });
+    const a = parse(left);
+    const b = parse(right);
+    const length = Math.max(a.length, b.length);
+    for (let index = 0; index < length; index += 1) {
+      const difference = (a[index] || 0) - (b[index] || 0);
+      if (difference !== 0) return difference > 0 ? 1 : -1;
+    }
+    return 0;
+  }
+
+  function assertBackendCompatibility(bootstrapData) {
+    const required = String(window.APP_CONFIG.REQUIRED_BACKEND_VERSION || "0.5.4");
+    const actual = String(bootstrapData && bootstrapData.appVersion || "");
+    if (!actual || compareVersionParts_(actual, required) < 0) {
+      const actualLabel = actual || "tidak melaporkan versi";
+      const error = new Error(
+        "Frontend memerlukan backend GAS v" + required + ", tetapi server saat ini " + actualLabel +
+        ". Sinkronkan seluruh file dalam folder gas/ dari paket rilis v" + required +
+        " ke proyek Apps Script yang benar, lalu pilih Deploy → Manage deployments → Edit → New version. " +
+        "Jangan mulai mencatat transaksi sebelum versi backend cocok."
+      );
+      error.appCode = "BACKEND_VERSION_MISMATCH";
+      error.expectedVersion = required;
+      error.actualVersion = actual;
+      throw error;
+    }
+    return true;
+  }
+
   function isSessionAuthErrorCode(code) {
     return code === "UNAUTHENTICATED" || code === "SESSION_EXPIRED";
   }
@@ -264,6 +298,12 @@
       if (!response.ok) {
         const error = new Error(response.error && response.error.message ? response.error.message : "Permintaan tidak berhasil.");
         error.appCode = response.error && response.error.code;
+        error.apiAction = action;
+        if (error.appCode === "FEATURE_NOT_READY" || error.appCode === "BACKEND_ROUTE_MISSING") {
+          error.message = "Backend GAS tidak memiliki route aktif untuk action '" + action + "'. Sinkronkan seluruh source folder gas/ ke rilis v" +
+            String(window.APP_CONFIG.REQUIRED_BACKEND_VERSION || "0.5.4") +
+            ", lalu deploy New version. Pesan ini bukan masalah password atau data login.";
+        }
         error.requestId = response.requestId || requestId;
         error.fieldErrors = response.error && response.error.fieldErrors || {};
         error.retryable = Boolean(response.error && response.error.retryable);
@@ -1956,7 +1996,11 @@
 
   $("#connectButton").addEventListener("click", async () => {
     try { await connect(); }
-    catch (error) { showError($("#connectionMessage"), error.message); setConnection("offline", error.message); }
+    catch (error) {
+      showError($("#connectionMessage"), error.message);
+      if (error.appCode === "BACKEND_VERSION_MISMATCH") setConnection("online", "Server terhubung · backend perlu disinkronkan");
+      else setConnection("offline", error.message);
+    }
   });
 
   async function connect() {
@@ -1977,7 +2021,7 @@
       const me = await state.api.request("auth.me", {}, savedToken);
       if (me.ok) {
         const boot = await state.api.request("app.bootstrap", {}, savedToken);
-        if (boot.ok) { showDashboard(boot.data); return; }
+        if (boot.ok) { assertBackendCompatibility(boot.data); showDashboard(boot.data); return; }
         const bootError = { appCode: boot.error && boot.error.code };
         if (handleSessionAuthError(bootError)) return;
         throw new Error(boot.error && boot.error.message || "Sesi tidak dapat dipulihkan.");
@@ -2003,6 +2047,7 @@
       $("#loginPassword").value = "";
       const boot = await state.api.request("app.bootstrap", {}, state.sessionToken);
       if (!boot.ok) throw new Error(boot.error && boot.error.message);
+      assertBackendCompatibility(boot.data);
       showDashboard(boot.data);
     } catch (error) {
       showError($("#loginError"), error.message);
