@@ -550,3 +550,6 @@ textarea { min-height: 78px; resize: vertical; }
   .outlet-stats { gap:4px; }
   .outlet-stat-value { font-size:9px; }
 }
+
+/* Preserve the documented minimum touch target for every role navigation item. */
+.nav-button { min-height: 44px; }
