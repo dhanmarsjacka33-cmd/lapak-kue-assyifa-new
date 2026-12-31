@@ -124,6 +124,9 @@ test('frontend mutation guard and persisted pending marker match the API contrac
   assert.ok(app.includes('clearPendingOperation()'));
   assert.ok(app.includes('payload: null'));
   assert.ok(app.includes('state.pendingOperation.payload'));
+  assert.ok(app.includes('error.retryable = Boolean(response.error && response.error.retryable)'));
+  assert.ok(app.includes('error.uncertain = error.retryable || error.appCode === "RECOVERY_REQUIRED"'));
+  assert.ok(app.includes('if (error.uncertain && TRANSACTION_ACTIONS.has(action))'));
 
   const persistStart = app.indexOf('function persistPendingOperation(pending)');
   const persistEnd = app.indexOf('function clearPendingOperation()', persistStart);
