@@ -1,6 +1,6 @@
 // Generated from contracts/db-schema-v1.json. Do not edit columns manually.
 const DB_SCHEMA = {
-  "version": "1.2.2",
+  "version": "1.2.3",
   "source": "Blueprint_Database_Lapak_Kue_Pagi_v1.xlsx",
   "tables": [
     {
@@ -1820,6 +1820,18 @@ const DB_SCHEMA = {
           "type": "TEXT",
           "required": true,
           "definition": "UUID operasi dari frontend; dipakai menghubungkan seluruh baris yang ditulis oleh satu operasi dan mencegah duplikasi saat retry."
+        },
+        {
+          "name": "stock_receipt_id",
+          "type": "ID",
+          "required": false,
+          "definition": "Sumber stok lapak yang direservasi untuk pesanan."
+        },
+        {
+          "name": "qty_reserved",
+          "type": "INTEGER",
+          "required": false,
+          "definition": "Jumlah stok yang direservasi dari sumber tersebut."
         }
       ]
     },
