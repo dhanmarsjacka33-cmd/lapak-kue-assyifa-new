@@ -125,11 +125,11 @@ function payrollCashAdvanceDisburse_(context, payload, request) {
     const outlet = payrollEmployeeOutlet_(row.employee_id);
     if (!outlet) throw appError_("VALIDATION_ERROR", "Karyawan belum memiliki penugasan lapak aktif.");
     const source = payrollPayoutSource_(context, outlet.outlet_id, paidFrom, amount, date);
-    const moneyId = opAppendMoney_(source.account.money_account_id, source.day.outlet_day_id, "CASH_ADVANCE_DISBURSEMENT", "OUT", amount, method, "CASH_ADVANCE", id, context.user.user_id, requestId);
+    const moneyId = opAppendMoney_(source.account.money_account_id, (source.day ? source.day.outlet_day_id : ""), "CASH_ADVANCE_DISBURSEMENT", "OUT", amount, method, "CASH_ADVANCE", id, context.user.user_id, requestId);
     const earningId = dbNewId_();
     dbAppendObjects_("EmployeeEarningsLedger", [{
       earning_entry_id: earningId, employee_id: row.employee_id,
-      outlet_id: outlet.outlet_id, outlet_day_id: source.day ? source.day.outlet_day_id : "",
+      outlet_id: outlet.outlet_id, outlet_day_id: source.day ? (source.day ? source.day.outlet_day_id : "") : "",
       entry_type: "CASH_ADVANCE", amount_signed: -amount,
       description: "Kasbon dicairkan; menjadi pengurang saldo penghasilan",
       reference_id: id, created_by: context.user.user_id,
@@ -138,7 +138,7 @@ function payrollCashAdvanceDisburse_(context, payload, request) {
     const payoutId = dbNewId_();
     dbAppendObjects_("EmployeePayouts", [{
       payout_id: payoutId, employee_id: row.employee_id, outlet_id: outlet.outlet_id,
-      outlet_day_id: source.day ? source.day.outlet_day_id : "", payout_type: "CASH_ADVANCE",
+      outlet_day_id: source.day ? (source.day ? source.day.outlet_day_id : "") : "", payout_type: "CASH_ADVANCE",
       amount: amount, paid_from_account_id: source.account.money_account_id,
       money_entry_id: moneyId, earning_entry_id: earningId,
       paid_by: context.user.user_id, paid_at: paidAt,
@@ -252,11 +252,11 @@ function payrollWithdrawalPay_(context, payload, request) {
     const paidAt = String(payload.paidAt || serverTimeIso_());
     const date = mdDate_(paidAt.slice(0, 10), "Tanggal pembayaran", mdToday_());
     const source = payrollPayoutSource_(context, outlet.outlet_id, paidFrom, amount, date);
-    const moneyId = opAppendMoney_(source.account.money_account_id, source.day.outlet_day_id, "EMPLOYEE_WITHDRAWAL", "OUT", amount, method, "EMPLOYEE_PAYOUT_REQUEST", id, context.user.user_id, requestId);
+    const moneyId = opAppendMoney_(source.account.money_account_id, (source.day ? source.day.outlet_day_id : ""), "EMPLOYEE_WITHDRAWAL", "OUT", amount, method, "EMPLOYEE_PAYOUT_REQUEST", id, context.user.user_id, requestId);
     const earningId = dbNewId_();
     dbAppendObjects_("EmployeeEarningsLedger", [{
       earning_entry_id: earningId, employee_id: row.employee_id,
-      outlet_id: outlet.outlet_id, outlet_day_id: source.day.outlet_day_id,
+      outlet_id: outlet.outlet_id, outlet_day_id: (source.day ? source.day.outlet_day_id : ""),
       entry_type: "WITHDRAWAL", amount_signed: -amount,
       description: "Penarikan saldo penghasilan", reference_id: id,
       created_by: context.user.user_id, created_at: serverTimeIso_(), request_id: requestId
@@ -264,7 +264,7 @@ function payrollWithdrawalPay_(context, payload, request) {
     const payoutId = dbNewId_();
     dbAppendObjects_("EmployeePayouts", [{
       payout_id: payoutId, employee_id: row.employee_id, outlet_id: outlet.outlet_id,
-      outlet_day_id: source.day ? source.day.outlet_day_id : "", payout_type: "WITHDRAWAL",
+      outlet_day_id: source.day ? (source.day ? source.day.outlet_day_id : "") : "", payout_type: "WITHDRAWAL",
       amount: amount, paid_from_account_id: source.account.money_account_id,
       money_entry_id: moneyId, earning_entry_id: earningId,
       paid_by: context.user.user_id, paid_at: paidAt,
