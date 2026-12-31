@@ -9,7 +9,11 @@ const IMPLEMENTED_ACTIONS = Object.freeze([
   "sales.draft.get", "sales.draft.save",
   "dailyReport.stockDisposition.save", "dailyReport.submit", "dailyReport.review",
   "dailyReport.approve", "dailyReport.reject",
-  "reports.daily.list", "reports.supplier.get"
+  "expenseCategories.list", "expenseCategories.save", "expenses.create",
+  "supplierPayments.create", "cash.movement.create", "cash.summary.get",
+  "cashAdvance.request", "cashAdvance.review", "cashAdvance.decide", "cashAdvance.disburse",
+  "earnings.mine", "earnings.adjust", "earnings.withdrawal.request", "earnings.withdrawal.pay",
+  "dashboard.summary.get", "reports.daily.list", "reports.supplier.get"
 ]);
 
 function bridgeDispatch(request) {
@@ -76,6 +80,22 @@ function routeRequest_(request) {
   if (action === "dailyReport.reject") return opDailyReportReject_(context, request.payload || {}, request);
   if (action === "reports.daily.list") return { reports: opReportsDailyList_(context, request.payload || {}) };
   if (action === "reports.supplier.get") return opReportsSupplierGet_(context, request.payload || {});
+
+  if (action === "expenseCategories.list") return { categories: financeExpenseCategoriesList_(context) };
+  if (action === "expenseCategories.save") return financeExpenseCategoriesSave_(context, request.payload || {}, request);
+  if (action === "expenses.create") return financeExpensesCreate_(context, request.payload || {}, request);
+  if (action === "supplierPayments.create") return financeSupplierPaymentsCreate_(context, request.payload || {}, request);
+  if (action === "cash.movement.create") return financeCashMovementCreate_(context, request.payload || {}, request);
+  if (action === "cash.summary.get") return financeCashSummaryGet_(context, request.payload || {});
+  if (action === "cashAdvance.request") return payrollCashAdvanceRequest_(context, request.payload || {}, request);
+  if (action === "cashAdvance.review") return payrollCashAdvanceReview_(context, request.payload || {});
+  if (action === "cashAdvance.decide") return payrollCashAdvanceDecide_(context, request.payload || {}, request);
+  if (action === "cashAdvance.disburse") return payrollCashAdvanceDisburse_(context, request.payload || {}, request);
+  if (action === "earnings.mine") return payrollEarningsMine_(context, request.payload || {});
+  if (action === "earnings.adjust") return payrollEarningsAdjust_(context, request.payload || {}, request);
+  if (action === "earnings.withdrawal.request") return payrollWithdrawalRequest_(context, request.payload || {}, request);
+  if (action === "earnings.withdrawal.pay") return payrollWithdrawalPay_(context, request.payload || {}, request);
+  if (action === "dashboard.summary.get") return financeDashboardSummary_(context, request.payload || {});
 
   throw appError_("FEATURE_NOT_READY", "Fitur ini belum diaktifkan. Fondasi autentikasi dan database sedang diuji terlebih dahulu.");
 }
