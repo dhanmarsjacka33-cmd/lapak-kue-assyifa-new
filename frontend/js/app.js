@@ -864,7 +864,8 @@
         const supplier = form.querySelector('[name="supplierId"] option:checked');
         const amount = Number(form.querySelector('[name="amount"]').value || 0);
         const outstanding = Number(supplier && supplier.dataset.outstanding || 0);
-        if (amount <= 0 || amount > outstanding) { renderError("Pembayaran harus lebih dari nol dan tidak melebihi sisa tagihan supplier."); return; }
+        if (amount <= 0) { renderError("Nominal pembayaran harus lebih dari nol."); return; }
+        if (amount > outstanding && !window.confirm("Nominal melebihi tagihan yang saat ini tercatat. Selisih akan menjadi uang muka supplier untuk tagihan berikutnya. Lanjutkan?")) return;
         try {
           await apiCall("supplierPayments.create", {
             outletId: state.selectedOutletId, supplierId: form.querySelector('[name="supplierId"]').value,
@@ -1043,11 +1044,11 @@
       '<div class="inline-fields"><div class="field"><label>Nominal</label><input name="amount" type="number" min="1" step="1" required></div><div class="field"><label>Arah koreksi (khusus Admin)</label><select name="direction"><option value="IN">Uang masuk</option><option value="OUT">Uang keluar</option></select></div></div>' +
       '<div class="field"><label>Keterangan</label><input name="note" required></div><button class="button button-primary" type="submit">Simpan mutasi</button></form></div>' +
       '<div class="module-card"><h4>Pembayaran supplier Titip Jual</h4>' +
-      (suppliersDue.length ? '<form id="adminSupplierPaymentForm" class="module-form"><div class="field"><label>Supplier yang memiliki tagihan</label><select name="supplierId" required>' +
-        suppliersDue.map((item) => '<option value="' + escapeHtml(item.supplierId) + '" data-outstanding="' + Number(item.outstandingAmount) + '">' + escapeHtml(item.supplierName + " · sisa " + money(item.outstandingAmount)) + '</option>').join("") + '</select></div>' +
+      (suppliersDue.length ? '<form id="adminSupplierPaymentForm" class="module-form"><div class="field"><label>Supplier Titip Jual</label><select name="supplierId" required>' +
+        suppliersDue.map((item) => '<option value="' + escapeHtml(item.supplierId) + '" data-outstanding="' + Number(item.outstandingAmount) + '" data-credit="' + Number(item.creditAmount || 0) + '">' + escapeHtml(item.supplierName + " · tagihan " + money(item.outstandingAmount) + (Number(item.creditAmount || 0) ? " · uang muka " + money(item.creditAmount) : "")) + '</option>').join("") + '</select></div>' +
         '<div class="inline-fields"><div class="field"><label>Nominal dibayar</label><input name="amount" type="number" min="1" step="1" required></div>' +
         '<div class="field"><label>Sumber pembayaran</label><select name="paidFrom"><option value="CENTRAL_CASH">Kas pusat (tunai)</option><option value="BANK">Rekening bank (transfer)</option><option value="OUTLET_WALLET">Dompet lapak (tunai)</option></select></div></div>' +
-        '<div class="field"><label>Catatan</label><input name="note" placeholder="Opsional"></div><p class="input-help">Pembayaran mengurangi kas dan sisa tagihan, bukan laba untuk kedua kalinya. Admin dapat melunasi kewajiban dari kas pusat atau rekening bank.</p>' +
+        '<div class="field"><label>Catatan</label><input name="note" placeholder="Opsional"></div><p class="input-help">Pembayaran mengurangi kas dan sisa tagihan, bukan laba untuk kedua kalinya. Kelebihan atau pembayaran sebelum laporan disetujui menjadi uang muka supplier.</p>' +
         '<button class="button button-primary" type="submit">Simpan pembayaran supplier</button></form>' :
         '<div class="empty-state">Tidak ada sisa tagihan supplier untuk lapak ini.</div>') +
       '</div>' +
@@ -1073,7 +1074,8 @@
       const amount = Number(form.querySelector('[name="amount"]').value || 0);
       const outstanding = Number(supplierOption && supplierOption.dataset.outstanding || 0);
       const paidFrom = form.querySelector('[name="paidFrom"]').value;
-      if (amount <= 0 || amount > outstanding) { renderError("Pembayaran harus lebih dari nol dan tidak melebihi sisa tagihan."); return; }
+      if (amount <= 0) { renderError("Nominal pembayaran harus lebih dari nol."); return; }
+      if (amount > outstanding && !window.confirm("Nominal melebihi tagihan yang saat ini tercatat. Selisih akan menjadi uang muka supplier untuk tagihan berikutnya. Lanjutkan?")) return;
       try {
         await apiCall("supplierPayments.create", {
           outletId: state.selectedOutletId,
