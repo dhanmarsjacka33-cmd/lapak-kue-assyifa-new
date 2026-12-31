@@ -49,6 +49,7 @@ function routeRequest_(request) {
   if (action === "auth.logout") return authLogout_(context, request.requestId);
   if (action === "auth.me") return authMe_(context);
   if (action === "auth.changePassword") return authChangePassword_(context, request.payload || {}, request.requestId);
+  if (action === "operations.status.get") return operationStatusGet_(context, request.payload || {});
   if (action === "app.bootstrap") return appBootstrap_(context);
   if (action === "outlets.list") return { outlets: masterOutletsList_(context, request.payload || {}) };
   if (action === "outlets.save") return masterOutletsSave_(context, request.payload || {}, request);
