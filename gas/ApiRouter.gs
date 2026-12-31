@@ -1,5 +1,9 @@
 const IMPLEMENTED_ACTIONS = Object.freeze([
-  "auth.login", "auth.logout", "auth.me", "auth.changePassword", "app.bootstrap", "outlets.list"
+  "auth.login", "auth.logout", "auth.me", "auth.changePassword", "app.bootstrap",
+  "outlets.list", "outlets.save", "employees.list", "employees.save", "employees.disable",
+  "products.list", "products.save", "products.archive",
+  "suppliers.list", "suppliers.save", "suppliers.archive",
+  "agreements.list", "agreements.save", "agreements.deactivate"
 ]);
 
 function bridgeDispatch(request) {
