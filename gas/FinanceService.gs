@@ -101,8 +101,7 @@ function financeSupplierPayablesList_(context, payload) {
       phone: String(supplier.phone || ""),
       outstandingAmount: Math.max(0, balance), creditAmount: Math.max(0, -balance)
     };
-  }).filter(function (row) { return row.outstandingAmount > 0 || row.creditAmount > 0; })
-    .sort(function (a, b) { return a.supplierName.localeCompare(b.supplierName); });
+  }).sort(function (a, b) { return a.supplierName.localeCompare(b.supplierName); });
 }
 function financeSupplierPaymentsCreate_(context, payload, request) {
   return runIdempotentWrite_(request, context.user, function (requestId) {
