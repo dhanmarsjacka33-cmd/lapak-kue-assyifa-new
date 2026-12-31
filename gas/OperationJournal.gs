@@ -7,11 +7,41 @@ function operationPayloadHash_(request) {
  * The lock intentionally spans the short critical read/validate/write/commit section.
  * Do not call network services or perform large report calculations inside writer().
  */
+function operationAssertSessionCurrent_(request, user) {
+  const sessionId = String(request && request._authSessionId || "");
+  const userId = String(request && request._authUserId || "");
+  // Direct unit tests and manual internal calls may omit API auth metadata.
+  if (!sessionId || !userId) return;
+
+  const session = dbFindFreshOne_("UserSessions", function (row) {
+    return String(row.session_id) === sessionId && String(row.user_id) === userId;
+  });
+  if (!session || session.revoked_at) {
+    throw appError_("UNAUTHENTICATED", "Sesi sudah dicabut. Login kembali sebelum menyimpan perubahan.");
+  }
+  const expiry = new Date(session.expires_at);
+  if (isNaN(expiry.getTime()) || expiry.getTime() <= serverNow_().getTime()) {
+    throw appError_("SESSION_EXPIRED", "Sesi sudah berakhir. Login kembali sebelum menyimpan perubahan.");
+  }
+
+  const latestUser = dbFindFreshOne_("Users", function (row) {
+    return String(row.user_id) === userId;
+  });
+  if (!latestUser || !isTrue_(latestUser.is_active)) {
+    throw appError_("ACCOUNT_DISABLED", "Akun ini sudah tidak aktif.");
+  }
+  if (String(latestUser.role) !== String(user.role) ||
+      String(latestUser.employee_id || "") !== String(user.employee_id || "")) {
+    throw appError_("SESSION_CONTEXT_CHANGED", "Hak akses akun berubah. Login kembali sebelum melanjutkan.");
+  }
+}
+
 function runIdempotentWrite_(request, user, writer) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(APP_CONFIG.LOCK_WAIT_MS)) throw appError_("LOCK_TIMEOUT", "Server sedang memproses transaksi lain. Silakan ulangi dengan request yang sama.", true);
   let journalRecord = null;
   try {
+    operationAssertSessionCurrent_(request, user);
     const requestId = String(request.requestId);
     const payloadHash = operationPayloadHash_(request);
     journalRecord = dbFindOne_("RequestIdempotency", function (row) { return String(row.request_id) === requestId; });
