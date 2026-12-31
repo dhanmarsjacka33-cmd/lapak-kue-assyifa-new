@@ -83,7 +83,7 @@ function ordersCreate_(context, payload, request) {
       customer_phone: customerPhone, outlet_id: outletId, provision_source: provisionSource,
       fulfillment_method: fulfillmentMethod, delivery_address: deliveryAddress,
       requested_at: createdAt, due_at: dueAt, status: "NEW",
-      payment_status: "UNSET", cancel_supplier_confirmation: "NOT_REQUIRED",
+      payment_status: "UNSET", cancel_supplier_confirmation: "NOT_REQUIRED", outlet_day_id: day.outlet_day_id,
       created_by: context.user.user_id, request_id: requestId,
       supplier_production_status: "NOT_STARTED", cancellation_reason: "",
       cancelled_at: "", total_amount: totalAmount
@@ -194,7 +194,7 @@ function ordersUpdateStatus_(context, payload, request) {
         if (supplierRight > 0) {
           dbAppendObjects_("SupplierPayablesLedger", [{
             payable_entry_id: dbNewId_(), supplier_id: receipt.supplier_id,
-            outlet_id: order.outlet_id, outlet_day_id: "",
+            outlet_id: order.outlet_id, outlet_day_id: order.outlet_day_id || "",
             entry_type: "ORDER_SALE_ACCRUAL", amount_signed: supplierRight,
             allocation_id: "", supplier_payment_line_id: "",
             reference_id: line.order_line_id, created_by: context.user.user_id,
@@ -231,7 +231,7 @@ function ordersCancel_(context, payload, request) {
     }
     lines.forEach(function (line) {
       if (!line.stock_receipt_id || Number(line.qty_reserved || 0) <= 0) return;
-      const day = opFindOutletDay_(order.outlet_id, mdToday_());
+      const day = order.outlet_day_id ? mdFind_("OutletDays", "outlet_day_id", order.outlet_day_id) : opFindOutletDay_(order.outlet_id, mdToday_());
       dbAppendObjects_("StockMovements", [{
         stock_movement_id: dbNewId_(), receipt_id: line.stock_receipt_id,
         outlet_day_id: day ? day.outlet_day_id : "",
