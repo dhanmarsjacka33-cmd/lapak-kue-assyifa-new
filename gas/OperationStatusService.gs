@@ -22,8 +22,12 @@ function operationStatusGet_(context, payload) {
 function operationRecoveryList_(context, payload) {
   requireRole_(context, ["ADMIN"]);
   const requestedLimit = payload.limit === undefined || payload.limit === "" ? 50 : Number(payload.limit);
+  const requestedOffset = payload.offset === undefined || payload.offset === "" ? 0 : Number(payload.offset);
   if (!Number.isSafeInteger(requestedLimit) || requestedLimit < 1) {
     throw appError_("VALIDATION_ERROR", "Batas daftar recovery harus berupa bilangan bulat positif.");
+  }
+  if (!Number.isSafeInteger(requestedOffset) || requestedOffset < 0) {
+    throw appError_("VALIDATION_ERROR", "Posisi halaman recovery harus berupa bilangan bulat nol atau lebih.");
   }
   const limit = Math.min(100, requestedLimit);
   const unresolved = dbReadObjects_("RequestIdempotency").filter(function (row) {
@@ -33,7 +37,8 @@ function operationRecoveryList_(context, payload) {
   });
   const users = dbReadObjects_("Users");
   const now = serverNow_().getTime();
-  const items = unresolved.slice(0, limit).map(function (row) {
+  const page = unresolved.slice(requestedOffset, requestedOffset + limit);
+  const items = page.map(function (row) {
     const user = users.filter(function (item) { return String(item.user_id) === String(row.user_id); })[0] || null;
     const createdAt = String(row.created_at || "");
     const createdMs = new Date(createdAt).getTime();
@@ -51,11 +56,14 @@ function operationRecoveryList_(context, payload) {
       needsManualReview: true
     };
   });
+  const nextOffset = requestedOffset + items.length;
   return {
     items: items,
     totalCount: unresolved.length,
     limit: limit,
-    hasMore: unresolved.length > items.length,
+    offset: requestedOffset,
+    nextOffset: nextOffset,
+    hasMore: nextOffset < unresolved.length,
     automaticResolution: false
   };
 }
