@@ -13,8 +13,8 @@ function operationStatusGet_(context, payload) {
   return {
     requestId: requestId, action: String(row.action), status: String(row.status),
     createdAt: String(row.created_at || ""), completedAt: String(row.completed_at || ""),
-    retrySafe: row.status === "NOT_FOUND" || row.status === "FAILED",
+    retrySafe: row.status === "NOT_FOUND" || row.status === "FAILED_VALIDATION",
     result: result,
-    needsAdminReview: row.status === "FAILED_RECOVERY"
+    needsAdminReview: row.status === "FAILED_RECOVERY" || row.status === "PREPARED"
   };
 }
