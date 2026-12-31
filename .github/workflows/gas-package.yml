@@ -1,0 +1,50 @@
+name: Package Google Apps Script source
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "gas/**"
+      - "contracts/db-schema-v1.json"
+      - ".claspignore"
+      - ".clasp.json.example"
+      - "docs/gas-sync-package.md"
+      - ".github/workflows/gas-package.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate source and contracts
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run foundation checks
+        run: npm run check
+      - name: Build GAS sync package
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${GITHUB_SHA:0:10}"
+          PACKAGE="lapak-kue-assyifa-gas-v0.5.2-${SHORT_SHA}.zip"
+          mkdir -p dist
+          zip -r "dist/${PACKAGE}" \
+            gas \
+            contracts/db-schema-v1.json \
+            .claspignore \
+            .clasp.json.example \
+            docs/gas-sync-package.md
+          echo "package_name=${PACKAGE}" >> "$GITHUB_OUTPUT"
+      - name: Upload GAS sync package
+        uses: actions/upload-artifact@v4
+        with:
+          name: lapak-kue-assyifa-gas-source
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 30
