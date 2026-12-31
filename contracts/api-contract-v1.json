@@ -127,6 +127,17 @@
       "returns": "status and committed result for a previous operation owned by the caller"
     },
     {
+      "action": "operations.recovery.list",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": false,
+      "payload": {
+        "limit": "optional integer, maximum 100"
+      },
+      "returns": "read-only list of PREPARED and FAILED_RECOVERY operations requiring Admin review"
+    },
+    {
       "action": "app.bootstrap",
       "roles": [
         "ADMIN",
