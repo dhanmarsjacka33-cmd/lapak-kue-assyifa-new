@@ -47,6 +47,26 @@ function dbMigrateSchemaManually_() {
       }
       sheet.setFrozenRows(1);
     });
+    const defaultCategories = ["Operasional Lapak", "Bahan dan Kemasan", "Transportasi", "Konsumsi", "Perbaikan", "Lain-lain"];
+    const categoryRows = dbReadObjects_("ExpenseCategories");
+    defaultCategories.forEach(function (name) {
+      if (!categoryRows.some(function (row) { return String(row.category_name).toLowerCase() === name.toLowerCase(); })) {
+        dbAppendObjects_("ExpenseCategories", [{ expense_category_id: dbNewId_(), category_name: name, is_active: true }]);
+      }
+    });
+    const defaultAccounts = [
+      { account_type: "CENTRAL_CASH", account_name: "Kas Pusat", outlet_id: "" },
+      { account_type: "BANK", account_name: "Rekening Bank Pusat", outlet_id: "" }
+    ];
+    defaultAccounts.forEach(function (item) {
+      const exists = dbFindOne_("MoneyAccounts", function (row) {
+        return String(row.account_type) === item.account_type && String(row.outlet_id || "") === item.outlet_id && isTrue_(row.is_active);
+      });
+      if (!exists) dbAppendObjects_("MoneyAccounts", [{
+        money_account_id: dbNewId_(), account_name: item.account_name,
+        account_type: item.account_type, outlet_id: item.outlet_id, is_active: true
+      }]);
+    });
     PropertiesService.getScriptProperties().setProperty("DB_SCHEMA_VERSION", String(DB_SCHEMA.version || "1.0.0"));
     const report = {
       status: "OK",
@@ -56,7 +76,9 @@ function dbMigrateSchemaManually_() {
       columns: DB_SCHEMA.tables.reduce(function (sum, table) { return sum + table.columns.length; }, 0),
       createdSheets: createdSheets,
       addedColumns: addedColumns,
-      unchangedSheets: unchangedSheets.length
+      unchangedSheets: unchangedSheets.length,
+      seededExpenseCategories: defaultCategories.length,
+      centralCashAndBankAccountsReady: true
     };
     Logger.log(JSON.stringify(report, null, 2));
     return report;
