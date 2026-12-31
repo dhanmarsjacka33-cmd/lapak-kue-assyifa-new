@@ -101,7 +101,7 @@ function financeSupplierPaymentsCreate_(context, payload, request) {
     const supplier = mdFind_("Suppliers", "supplier_id", supplierId);
     if (!supplier || !isTrue_(supplier.is_active)) throw appError_("VALIDATION_ERROR", "Supplier tidak aktif atau tidak ditemukan.");
     const agreement = mdFind_("ProductSupplierTerms", "terms_id", agreementId);
-    if (!agreement || String(agreement.supplier_id || "") !== supplierId || agreement.procurement_type !== "TITIP_JUAL") {
+    if (!agreement || !isTrue_(agreement.is_active) || String(agreement.supplier_id || "") !== supplierId || agreement.procurement_type !== "TITIP_JUAL" || date < dateOnly_(agreement.valid_from) || (agreement.valid_to && date > dateOnly_(agreement.valid_to))) {
       throw appError_("VALIDATION_ERROR", "Pembayaran supplier hanya dapat dikaitkan dengan kesepakatan Titip Jual yang sesuai.");
     }
     const outlet = mdFind_("Outlets", "outlet_id", outletId);
@@ -199,10 +199,12 @@ function financeCashSummaryGet_(context, payload) {
   const qris = opEnsureMoneyAccount_("QRIS_CLEARING", outletId);
   const walletRows = opReadCommitted_("MoneyLedger").filter(function (row) { return String(row.money_account_id) === String(wallet.money_account_id); });
   const qrisRows = opReadCommitted_("MoneyLedger").filter(function (row) { return String(row.money_account_id) === String(qris.money_account_id); });
+  const dayMap = {};
+  dbReadObjects_("OutletDays").forEach(function (day) { dayMap[String(day.outlet_day_id)] = day; });
   function rangeTotals(rows) {
     const filtered = rows.filter(function (row) {
       if (!row.outlet_day_id) return false;
-      const day = mdFind_("OutletDays", "outlet_day_id", row.outlet_day_id);
+      const day = dayMap[String(row.outlet_day_id)];
       if (!day) return false;
       const date = dateOnly_(day.business_date);
       return date >= fromDate && date <= toDate;
@@ -212,13 +214,13 @@ function financeCashSummaryGet_(context, payload) {
       outAmount: filtered.filter(function (row) { return row.direction === "OUT"; }).reduce(function (sum, row) { return sum + Number(row.amount || 0); }, 0)
     };
   }
-  const central = String(context.user.role) === "ADMIN" ? opEnsureMoneyAccount_("CENTRAL_CASH", "") : null;
-  const bank = String(context.user.role) === "ADMIN" ? opEnsureMoneyAccount_("BANK", "") : null;
+  const central = String(context.user.role) === "ADMIN" ? dbFindOne_("MoneyAccounts", function (row) { return row.account_type === "CENTRAL_CASH" && !row.outlet_id && isTrue_(row.is_active); }) : null;
+  const bank = String(context.user.role) === "ADMIN" ? dbFindOne_("MoneyAccounts", function (row) { return row.account_type === "BANK" && !row.outlet_id && isTrue_(row.is_active); }) : null;
   return {
     outletId: outletId, outletName: String(outlet.outlet_name),
     period: { fromDate: fromDate, toDate: toDate },
     physicalWallet: { balance: opAccountBalance_(wallet.money_account_id), period: rangeTotals(walletRows) },
-    qrisTransfer: { balanceAwaitingSettlement: opAccountBalance_(qris.money_account_id), period: rangeTotals(qrisRows) },
+    qrisTransfer: { balanceAwaitingSettlement: qris ? opAccountBalance_(qris.money_account_id) : 0, period: rangeTotals(qrisRows) },
     centralCashBalance: central ? opAccountBalance_(central.money_account_id) : null,
     bankBalance: bank ? opAccountBalance_(bank.money_account_id) : null
   };
@@ -249,7 +251,7 @@ function financeDashboardSummary_(context, payload) {
       physicalWallet: opAccountBalance_(outlet.wallet_account_id)
     };
   });
-  const pendingReports = String(context.user.role) === "ADMIN" ? dbReadObjects_("DailyReports").filter(function (row) { return row.status === "SUBMITTED"; }).length : 0;
-  const myEarnings = String(context.user.role) === "EMPLOYEE" ? dbReadObjects_("EmployeeEarningsLedger").filter(function (row) { return String(row.employee_id) === String(context.user.employee_id); }).reduce(function (sum, row) { return sum + Number(row.amount_signed || 0); }, 0) : null;
+  const pendingReports = String(context.user.role) === "ADMIN" ? opReadCommitted_("DailyReports").filter(function (row) { return row.status === "SUBMITTED"; }).length : 0;
+  const myEarnings = String(context.user.role) === "EMPLOYEE" ? payrollEmployeeBalance_(context.user.employee_id) : null;
   return { businessDate: date, outlets: results, pendingReports: pendingReports, myEarningsBalance: myEarnings };
 }
