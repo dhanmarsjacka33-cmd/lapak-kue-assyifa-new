@@ -106,14 +106,43 @@ function activeSession_(token) {
 }
 
 function authMe_(context) {
-  dbUpdateByKey_("UserSessions", "session_id", context.session.session_id, { last_seen_at: serverTimeIso_() });
+  // Activity timestamps are best-effort and never delay session restoration.
+  const lock = LockService.getScriptLock();
+  if (lock.tryLock(0)) {
+    try {
+      const session = dbFindFreshOne_("UserSessions", function (row) {
+        return String(row.session_id) === String(context.session.session_id);
+      });
+      if (session && !session.revoked_at) {
+        dbUpdateByKey_("UserSessions", "session_id", session.session_id, { last_seen_at: serverTimeIso_() });
+      }
+    } catch (error) {
+      console.error("Session activity timestamp update failed", error);
+    } finally {
+      lock.releaseLock();
+    }
+  }
   return { user: userSafe_(context.user) };
 }
 
 function authLogout_(context, requestId) {
-  dbUpdateByKey_("UserSessions", "session_id", context.session.session_id, { revoked_at: serverTimeIso_() });
-  auditLog_(context.user.user_id, "auth.logout", "User", context.user.user_id, null, null, requestId);
-  return { loggedOut: true };
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(APP_CONFIG.LOCK_WAIT_MS)) {
+    throw appError_("LOCK_TIMEOUT", "Server sedang memproses sesi. Coba keluar kembali.", true);
+  }
+  try {
+    const session = dbFindFreshOne_("UserSessions", function (row) {
+      return String(row.session_id) === String(context.session.session_id);
+    });
+    if (session && !session.revoked_at) {
+      dbUpdateByKey_("UserSessions", "session_id", session.session_id, { revoked_at: serverTimeIso_() });
+      try { auditLog_(context.user.user_id, "auth.logout", "User", context.user.user_id, null, null, requestId); }
+      catch (auditError) { console.error("Logout audit write failed", auditError); }
+    }
+    return { loggedOut: true };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function authChangePassword_(context, payload, requestId) {
@@ -127,7 +156,9 @@ function authChangePassword_(context, payload, requestId) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(APP_CONFIG.LOCK_WAIT_MS)) throw appError_("LOCK_TIMEOUT", "Server sedang memproses perubahan akun. Silakan ulangi.", true);
   try {
-    const latestUser = mdFind_("Users", "user_id", context.user.user_id);
+    const latestUser = dbFindFreshOne_("Users", function (row) {
+      return String(row.user_id) === String(context.user.user_id);
+    });
     if (!latestUser || !isTrue_(latestUser.is_active)) throw appError_("ACCOUNT_DISABLED", "Akun ini sudah dinonaktifkan.");
     if (!constantTimeEqual_(String(latestUser.password_hash || ""), originalHash) ||
         !constantTimeEqual_(String(latestUser.password_salt || ""), originalSalt)) {
@@ -136,7 +167,7 @@ function authChangePassword_(context, payload, requestId) {
 
     const now = serverTimeIso_();
     // Revoke sessions first. If a later write fails, the account remains protected.
-    dbReadObjects_("UserSessions").filter(function (row) {
+    dbReadFreshObjects_("UserSessions").filter(function (row) {
       return String(row.user_id) === String(context.user.user_id) && !row.revoked_at;
     }).forEach(function (row) {
       dbUpdateByKey_("UserSessions", "session_id", row.session_id, { revoked_at: now });
