@@ -185,13 +185,17 @@ function authAssertSessionActive_(context) {
 }
 
 function authChangePassword_(context, payload, requestId) {
-  const currentPassword = String(payload.currentPassword || "");
+  const currentPassword = typeof payload.currentPassword === "string" ? payload.currentPassword : "";
+  const newPassword = payload.newPassword;
   const originalHash = String(context.user.password_hash || "");
   const originalSalt = String(context.user.password_salt || "");
   if (currentPassword.length > 256 || !verifyPassword_(currentPassword, originalSalt, originalHash)) {
     throw appError_("UNAUTHENTICATED", "Password saat ini tidak sesuai.");
   }
-  const updated = createPasswordHash_(String(payload.newPassword || ""));
+  if (typeof newPassword !== "string") {
+    throw appError_("VALIDATION_ERROR", "Password baru harus berupa teks.");
+  }
+  const updated = createPasswordHash_(newPassword);
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(APP_CONFIG.LOCK_WAIT_MS)) throw appError_("LOCK_TIMEOUT", "Server sedang memproses perubahan akun. Silakan ulangi.", true);
   try {
