@@ -70,6 +70,7 @@ function routeRequest_(request) {
   if (action === "expenseCategories.list") return { categories: financeExpenseCategoriesList_(context) };
   if (action === "expenseCategories.save") return financeExpenseCategoriesSave_(context, request.payload || {}, request);
   if (action === "expenses.create") return financeExpensesCreate_(context, request.payload || {}, request);
+  if (action === "supplierPayables.list") return { suppliers: financeSupplierPayablesList_(context, request.payload || {}) };
   if (action === "supplierPayments.create") return financeSupplierPaymentsCreate_(context, request.payload || {}, request);
   if (action === "cash.movement.create") return financeCashMovementCreate_(context, request.payload || {}, request);
   if (action === "cash.summary.get") return financeCashSummaryGet_(context, request.payload || {});
