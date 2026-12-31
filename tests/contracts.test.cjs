@@ -1,0 +1,99 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const root = path.resolve(__dirname, '..');
+const schema = require('../contracts/db-schema-v1.json');
+const contract = require('../contracts/api-contract-v1.json');
+
+const tableMap = new Map(schema.tables.map((table) => [table.name, table]));
+
+test('database schema retains the 32 logical tables and 300 columns', () => {
+  assert.equal(schema.tables.length, 32);
+  const columns = schema.tables.reduce((sum, table) => sum + table.columns.length, 0);
+  assert.equal(columns, 300);
+  assert.equal(tableMap.size, 32, 'table names must be unique');
+});
+
+test('all sheets have unique column names and known key tables', () => {
+  for (const table of schema.tables) {
+    const names = table.columns.map((column) => column.name);
+    assert.equal(new Set(names).size, names.length, `${table.name} has duplicate headers`);
+    assert.ok(names.length > 0, `${table.name} must have headers`);
+  }
+  for (const [table, required] of Object.entries({
+    Users: ['user_id', 'login_identifier', 'role', 'password_hash', 'password_salt'],
+    Outlets: ['outlet_id', 'outlet_code', 'wallet_account_id'],
+    StockReceipts: ['receipt_id', 'supplier_id', 'terms_id', 'request_id'],
+    SalesSourceAllocations: ['allocation_id', 'sales_line_id', 'receipt_id'],
+    RequestIdempotency: ['request_id', 'payload_hash', 'status'],
+    UserSessions: ['session_id', 'token_hash', 'expires_at']
+  })) {
+    const fields = new Set(tableMap.get(table).columns.map((column) => column.name));
+    for (const field of required) assert.ok(fields.has(field), `${table}.${field} missing`);
+  }
+});
+
+test('API contract has 46 unique actions and reserved order phase stays separate', () => {
+  assert.equal(contract.actions.length, 46);
+  assert.equal(new Set(contract.actions.map((action) => action.action)).size, 46);
+  assert.ok(contract.reservedPhaseTwoActions.some((action) => action.action === 'orders.create'));
+});
+
+test('GAS schema and API router are generated/present and schema matches JSON contract', () => {
+  const schemaGs = fs.readFileSync(path.join(root, 'gas/DbSchema.gs'), 'utf8');
+  const apiActions = fs.readFileSync(path.join(root, 'gas/ApiActions.gs'), 'utf8');
+  const router = fs.readFileSync(path.join(root, 'gas/ApiRouter.gs'), 'utf8');
+  assert.ok(schemaGs.includes('const DB_SCHEMA'));
+  const generatedSchema = vm.runInNewContext(schemaGs + '\nDB_SCHEMA', {});
+  assert.equal(JSON.stringify(generatedSchema), JSON.stringify(schema));
+  for (const action of contract.actions) assert.ok(apiActions.includes(JSON.stringify(action.action)), `GAS action missing: ${action.action}`);
+  assert.ok(router.includes('function bridgeDispatch(request)'));
+  assert.ok(router.includes('FEATURE_NOT_READY'));
+});
+
+test('frontend never hardcodes a database ID or secrets', () => {
+  const frontend = fs.readFileSync(path.join(root, 'frontend/js/config.js'), 'utf8');
+  assert.ok(frontend.includes('PASTE_GAS_WEB_APP_EXEC_URL_HERE'));
+  assert.ok(!frontend.includes('SPREADSHEET_ID'));
+  assert.ok(!frontend.toLowerCase().includes('password_hash'));
+});
+
+test('bridge supports nested HtmlService frames with exact-origin messaging', () => {
+  const bridge = fs.readFileSync(path.join(root, 'gas/Bridge.html'), 'utf8');
+  const parent = fs.readFileSync(path.join(root, 'frontend/js/bridge-client.js'), 'utf8');
+  const index = fs.readFileSync(path.join(root, 'frontend/index.html'), 'utf8');
+  assert.ok(bridge.includes('event.source !== window.top'));
+  assert.ok(bridge.includes('APP_ORIGINS.indexOf(event.origin) < 0'));
+  assert.ok(bridge.includes('window.top.postMessage(payload, origin)'));
+  assert.ok(parent.includes('_isFrameDescendant(event.source)'));
+  assert.ok(parent.includes('event.source !== this.bridgeWindow'));
+  assert.ok(parent.includes('this.bridgeWindow.postMessage('));
+  assert.ok(parent.includes('[a-z0-9-]+-script\\.googleusercontent\\.com'));
+  assert.ok(index.includes('https://*.googleusercontent.com'));
+  assert.ok(!bridge.includes('postMessage(payload, "*")'));
+  const inlineScript = bridge.match(/<script>([\s\S]*?)<\/script>/)[1].replace('<?!= appOriginJson ?>', '["https://example.github.io"]');
+  assert.doesNotThrow(() => new vm.Script(inlineScript), 'GAS bridge inline JavaScript must parse');
+});
+
+
+test('bridge client accepts only the GAS frame tree and recognized Google iframe hosts', () => {
+  const bridgeSource = fs.readFileSync(path.join(root, 'frontend/js/bridge-client.js'), 'utf8');
+  const fakeWindow = { addEventListener() {}, removeEventListener() {} };
+  const context = { window: fakeWindow, URL, crypto: {}, console };
+  vm.runInNewContext(bridgeSource, context);
+  const outerFrame = {};
+  const innerBridge = { parent: outerFrame };
+  const client = new fakeWindow.GasBridgeClient({
+    url: 'https://script.google.com/macros/s/test/exec',
+    iframe: { contentWindow: outerFrame },
+    allowedOrigins: []
+  });
+  assert.equal(client._isFrameDescendant(innerBridge), true);
+  assert.equal(client._isFrameDescendant({ parent: {} }), false);
+  assert.equal(client._isAllowedBridgeOrigin('https://n-abc123-script.googleusercontent.com'), true);
+  assert.equal(client._isAllowedBridgeOrigin('https://script.google.com'), true);
+  assert.equal(client._isAllowedBridgeOrigin('https://evil.googleusercontent.com'), false);
+  client.destroy();
+});

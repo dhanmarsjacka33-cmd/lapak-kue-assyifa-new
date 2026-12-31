@@ -1,0 +1,78 @@
+<!doctype html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Secure App Bridge</title>
+</head>
+<body>
+  <p id="bridgeStatus">Bridge siap menghubungkan aplikasi.</p>
+  <script>
+    (function () {
+      "use strict";
+      const PROTOCOL = 1;
+      const APP_ORIGINS = <?!= appOriginJson ?>;
+      const MAX_MESSAGE_CHARS = 100000;
+      const seen = new Map();
+      const inFlight = new Set();
+
+      function sendToApp(origin, payload) {
+        if (!window.top || window.top === window || !origin || APP_ORIGINS.indexOf(origin) < 0) return;
+        window.top.postMessage(payload, origin);
+      }
+
+      function validRequest(request) {
+        if (!request || typeof request !== "object" || Array.isArray(request)) return false;
+        if (request.protocolVersion !== PROTOCOL) return false;
+        if (typeof request.requestId !== "string" || request.requestId.length < 12 || request.requestId.length > 100) return false;
+        if (typeof request.action !== "string" || request.action.length > 100) return false;
+        if (request.payload !== undefined && (!request.payload || typeof request.payload !== "object" || Array.isArray(request.payload))) return false;
+        try { return JSON.stringify(request).length <= MAX_MESSAGE_CHARS; } catch (e) { return false; }
+      }
+
+      window.addEventListener("message", function (event) {
+        if (event.source !== window.top) return;
+        if (APP_ORIGINS.indexOf(event.origin) < 0) return;
+        const message = event.data;
+        if (!message || message.protocol !== PROTOCOL || message.type !== "API_REQUEST") return;
+        if (typeof message.bridgeRequestId !== "string" || message.bridgeRequestId.length > 120) return;
+        if (!validRequest(message.request)) {
+          sendToApp(event.origin, { protocol: PROTOCOL, type: "API_RESPONSE", bridgeRequestId: message.bridgeRequestId, response: { ok: false, requestId: message.request && message.request.requestId || null, error: { code: "INVALID_REQUEST", message: "Format request tidak valid.", retryable: false, fieldErrors: {} }, meta: { protocolVersion: PROTOCOL } } });
+          return;
+        }
+
+        const duplicate = seen.get(message.bridgeRequestId);
+        if (duplicate) {
+          sendToApp(event.origin, duplicate);
+          return;
+        }
+        if (inFlight.has(message.bridgeRequestId)) return;
+        inFlight.add(message.bridgeRequestId);
+
+        google.script.run
+          .withSuccessHandler(function (response) {
+            inFlight.delete(message.bridgeRequestId);
+            const result = { protocol: PROTOCOL, type: "API_RESPONSE", bridgeRequestId: message.bridgeRequestId, response: response };
+            seen.set(message.bridgeRequestId, result);
+            if (seen.size > 100) seen.delete(seen.keys().next().value);
+            sendToApp(event.origin, result);
+          })
+          .withFailureHandler(function () {
+            inFlight.delete(message.bridgeRequestId);
+            const result = { protocol: PROTOCOL, type: "API_RESPONSE", bridgeRequestId: message.bridgeRequestId, response: { ok: false, requestId: message.request.requestId, error: { code: "SERVER_ERROR", message: "Koneksi server gagal. Status penyimpanan perlu diperiksa.", retryable: true, fieldErrors: {} }, meta: { protocolVersion: PROTOCOL } } };
+            sendToApp(event.origin, result);
+          })
+          .bridgeDispatch(message.request);
+      });
+
+      document.getElementById("bridgeStatus").textContent = "Bridge aktif.";
+      if (window.top && window.top !== window) {
+        APP_ORIGINS.forEach(function (parentOrigin) {
+          window.top.postMessage({ protocol: PROTOCOL, type: "BRIDGE_READY", bridgeVersion: "1.0.0" }, parentOrigin);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

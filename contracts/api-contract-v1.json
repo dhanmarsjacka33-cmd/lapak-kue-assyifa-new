@@ -1,0 +1,869 @@
+{
+  "contractName": "Lapak Kue Pagi GAS API Contract",
+  "version": "1.0.0",
+  "status": "design-baseline-not-deployed",
+  "timezone": "Asia/Jakarta",
+  "frontend": "GitHub Pages",
+  "backend": "Google Apps Script Web App + HtmlService bridge",
+  "database": "Single central Google Spreadsheet",
+  "transport": {
+    "parentToBridge": "window.postMessage; exact bridge origin after READY handshake",
+    "bridgeToGas": "google.script.run.bridgeDispatch(request)",
+    "gasToBridge": "google.script.run success/failure handlers",
+    "bridgeToParent": "window.parent.postMessage(response, configuredAppOrigin)",
+    "publicServerFunction": "bridgeDispatch",
+    "allOtherServerHelpers": "private functions ending with underscore",
+    "contentType": "application/json-compatible plain object; google.script.run serialization",
+    "protocolVersion": 1
+  },
+  "requestEnvelope": {
+    "protocolVersion": 1,
+    "requestId": "UUID generated once per user action; reuse unchanged on retry",
+    "action": "namespaced action string",
+    "sessionToken": "opaque bearer token except for auth.login",
+    "payload": "action-specific object"
+  },
+  "successEnvelope": {
+    "ok": true,
+    "requestId": "same requestId",
+    "data": {},
+    "meta": {
+      "serverTime": "ISO-8601 +07:00",
+      "protocolVersion": 1
+    }
+  },
+  "errorEnvelope": {
+    "ok": false,
+    "requestId": "same requestId when parseable",
+    "error": {
+      "code": "VALIDATION_ERROR",
+      "message": "Safe user-facing message",
+      "retryable": false,
+      "fieldErrors": {}
+    },
+    "meta": {
+      "serverTime": "ISO-8601 +07:00",
+      "protocolVersion": 1
+    }
+  },
+  "roles": [
+    "ADMIN",
+    "EMPLOYEE"
+  ],
+  "sessionPolicy": {
+    "proposedAbsoluteTtlDays": 30,
+    "tokenStorage": "opaque token; client stores token only, server stores token hash",
+    "revokeOn": [
+      "logout",
+      "password reset",
+      "account disable",
+      "admin forced revoke"
+    ]
+  },
+  "authorizationRules": [
+    "Role, active status, user identity, and outlet assignments are loaded from server-side records using the session token.",
+    "ADMIN may access all active outlets and all administrative actions.",
+    "EMPLOYEE may access only assigned outlets and own attendance, own earnings, own advances, stock input, sales recap, permitted expenses/payments, and daily report actions.",
+    "Client-supplied role, userId, or outletId never grants access; server derives actor and checks outlet scope for every request.",
+    "Product-supplier agreement type and leftover policy are Admin controlled; employee cannot alter them."
+  ],
+  "actions": [
+    {
+      "action": "auth.login",
+      "roles": [
+        "PUBLIC"
+      ],
+      "mutating": true,
+      "payload": {
+        "username": "string",
+        "password": "string",
+        "deviceLabel": "optional string"
+      },
+      "returns": "sessionToken, expiresAt, user summary, assigned outlets"
+    },
+    {
+      "action": "auth.logout",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": true,
+      "payload": {},
+      "returns": "revoked session confirmation"
+    },
+    {
+      "action": "auth.me",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": false,
+      "payload": {},
+      "returns": "current user, role, outlet assignments, permissions"
+    },
+    {
+      "action": "auth.changePassword",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": true,
+      "payload": {
+        "currentPassword": "string",
+        "newPassword": "string"
+      },
+      "returns": "password changed; other sessions revoked by policy"
+    },
+    {
+      "action": "app.bootstrap",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": false,
+      "payload": {},
+      "returns": "app config, permitted menus, active outlets, required master data versions"
+    },
+    {
+      "action": "outlets.list",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": false,
+      "payload": {
+        "includeInactive": "optional boolean"
+      },
+      "returns": "all outlets for Admin; assigned outlets for Employee"
+    },
+    {
+      "action": "employees.list",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": false,
+      "payload": {
+        "status": "optional filter"
+      },
+      "returns": "employee directory and outlet assignments"
+    },
+    {
+      "action": "employees.save",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": true,
+      "payload": {
+        "employeeId": "optional UUID",
+        "name": "string",
+        "username": "string",
+        "active": "boolean",
+        "outletIds": "UUID[]",
+        "payRates": "configuration object",
+        "expectedVersion": "optional integer"
+      },
+      "returns": "saved employee summary"
+    },
+    {
+      "action": "employees.disable",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": true,
+      "payload": {
+        "employeeId": "UUID",
+        "reason": "string"
+      },
+      "returns": "disabled employee summary; history retained"
+    },
+    {
+      "action": "products.list",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": false,
+      "payload": {
+        "outletId": "optional UUID",
+        "activeOnly": "optional boolean"
+      },
+      "returns": "unique product catalogue; employee receives allowed catalogue only"
+    },
+    {
+      "action": "products.save",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": true,
+      "payload": {
+        "productId": "optional UUID",
+        "name": "string",
+        "unit": "string",
+        "defaultSellingPrice": "integer rupiah",
+        "active": "boolean",
+        "expectedVersion": "optional integer"
+      },
+      "returns": "saved product"
+    },
+    {
+      "action": "products.archive",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": true,
+      "payload": {
+        "productId": "UUID",
+        "reason": "string"
+      },
+      "returns": "archived product; transaction history preserved"
+    },
+    {
+      "action": "suppliers.list",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": false,
+      "payload": {
+        "activeOnly": "optional boolean"
+      },
+      "returns": "supplier contacts limited to operational need"
+    },
+    {
+      "action": "suppliers.save",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": true,
+      "payload": {
+        "supplierId": "optional UUID",
+        "name": "string",
+        "phone": "optional string",
+        "notes": "optional string",
+        "active": "boolean"
+      },
+      "returns": "saved supplier"
+    },
+    {
+      "action": "suppliers.archive",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": true,
+      "payload": {
+        "supplierId": "UUID",
+        "reason": "string"
+      },
+      "returns": "archived supplier; history preserved"
+    },
+    {
+      "action": "agreements.list",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": false,
+      "payload": {
+        "outletId": "optional UUID",
+        "productId": "optional UUID"
+      },
+      "returns": "active product-supplier agreement terms visible to caller"
+    },
+    {
+      "action": "agreements.save",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": true,
+      "payload": {
+        "agreementId": "optional UUID",
+        "productId": "UUID",
+        "supplierId": "optional UUID",
+        "procurementType": "BUY_PUTUS|CONSIGNMENT",
+        "purchaseCost": "integer rupiah or null",
+        "supplierEntitlement": "integer rupiah or formula key",
+        "leftoverPolicy": "ADMIN_DECIDES|CARRY_ALLOWED|RETURN_TO_SUPPLIER|WRITE_OFF",
+        "effectiveFrom": "YYYY-MM-DD",
+        "effectiveTo": "optional YYYY-MM-DD",
+        "expectedVersion": "optional integer"
+      },
+      "returns": "saved agreement"
+    },
+    {
+      "action": "agreements.deactivate",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": true,
+      "payload": {
+        "agreementId": "UUID",
+        "effectiveDate": "YYYY-MM-DD",
+        "reason": "string"
+      },
+      "returns": "deactivated agreement; past stock remains traceable"
+    },
+    {
+      "action": "attendance.clockIn",
+      "roles": [
+        "EMPLOYEE"
+      ],
+      "mutating": true,
+      "payload": {
+        "outletId": "UUID",
+        "businessDate": "YYYY-MM-DD",
+        "shiftType": "FULL|HALF"
+      },
+      "returns": "attendance record"
+    },
+    {
+      "action": "attendance.clockOut",
+      "roles": [
+        "EMPLOYEE"
+      ],
+      "mutating": true,
+      "payload": {
+        "attendanceId": "UUID",
+        "note": "optional string"
+      },
+      "returns": "attendance record updated"
+    },
+    {
+      "action": "attendance.mine",
+      "roles": [
+        "EMPLOYEE"
+      ],
+      "mutating": false,
+      "payload": {
+        "fromDate": "YYYY-MM-DD",
+        "toDate": "YYYY-MM-DD"
+      },
+      "returns": "own attendance history"
+    },
+    {
+      "action": "stock.receive",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": true,
+      "payload": {
+        "outletId": "UUID",
+        "businessDate": "YYYY-MM-DD",
+        "agreementId": "UUID",
+        "productId": "UUID",
+        "quantity": "positive integer",
+        "unitCost": "integer rupiah or null",
+        "note": "optional string"
+      },
+      "returns": "stock receipt and source-lot balance"
+    },
+    {
+      "action": "stock.available",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": false,
+      "payload": {
+        "outletId": "UUID",
+        "businessDate": "YYYY-MM-DD"
+      },
+      "returns": "available quantity grouped by product and supplier/agreement source"
+    },
+    {
+      "action": "stock.damage.record",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": true,
+      "payload": {
+        "outletId": "UUID",
+        "stockReceiptId": "UUID",
+        "quantity": "positive integer",
+        "damageStage": "AT_OUTLET|BEFORE_OUTLET",
+        "note": "string"
+      },
+      "returns": "damage record; responsibility calculated from agreement and stage"
+    },
+    {
+      "action": "sales.draft.get",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": false,
+      "payload": {
+        "outletId": "UUID",
+        "businessDate": "YYYY-MM-DD"
+      },
+      "returns": "daily sales draft, unique product rows and source balances"
+    },
+    {
+      "action": "sales.draft.save",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": true,
+      "payload": {
+        "outletId": "UUID",
+        "businessDate": "YYYY-MM-DD",
+        "paymentTotals": {
+          "CASH": "integer rupiah",
+          "QRIS_TF": "integer rupiah"
+        },
+        "productLines": [
+          {
+            "productId": "UUID",
+            "quantitySold": "integer",
+            "sourceAllocations": [
+              {
+                "stockReceiptId": "UUID",
+                "quantity": "integer"
+              }
+            ]
+          }
+        ]
+      },
+      "returns": "saved draft; each product total must equal source allocations"
+    },
+    {
+      "action": "dailyReport.stockDisposition.save",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": true,
+      "payload": {
+        "outletId": "UUID",
+        "businessDate": "YYYY-MM-DD",
+        "items": [
+          {
+            "stockReceiptId": "UUID",
+            "quantityRemaining": "integer",
+            "disposition": "CARRY_NEXT_DAY|RETURN_TO_SUPPLIER|WRITE_OFF"
+          }
+        ]
+      },
+      "returns": "saved disposition; Admin policy and role checks applied"
+    },
+    {
+      "action": "dailyReport.submit",
+      "roles": [
+        "EMPLOYEE"
+      ],
+      "mutating": true,
+      "payload": {
+        "outletId": "UUID",
+        "businessDate": "YYYY-MM-DD",
+        "note": "optional string"
+      },
+      "returns": "submitted report snapshot and status"
+    },
+    {
+      "action": "dailyReport.review",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": false,
+      "payload": {
+        "outletId": "UUID",
+        "businessDate": "YYYY-MM-DD"
+      },
+      "returns": "report detail, source allocations, cash movements, supplier rights and exceptions"
+    },
+    {
+      "action": "dailyReport.approve",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": true,
+      "payload": {
+        "reportId": "UUID",
+        "note": "optional string"
+      },
+      "returns": "approved report and generated earning accrual references"
+    },
+    {
+      "action": "dailyReport.reject",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": true,
+      "payload": {
+        "reportId": "UUID",
+        "reason": "required string"
+      },
+      "returns": "report returned for correction; old revision retained"
+    },
+    {
+      "action": "expenses.create",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": true,
+      "payload": {
+        "outletId": "UUID",
+        "businessDate": "YYYY-MM-DD",
+        "amount": "positive integer rupiah",
+        "categoryId": "UUID",
+        "paidFrom": "OUTLET_WALLET|CENTRAL_CASH",
+        "note": "string"
+      },
+      "returns": "expense and matching cash movement"
+    },
+    {
+      "action": "supplierPayments.create",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": true,
+      "payload": {
+        "outletId": "UUID",
+        "supplierId": "UUID",
+        "agreementId": "UUID",
+        "amount": "positive integer rupiah",
+        "paidAt": "ISO-8601",
+        "paidBy": "actor or selected Admin payer",
+        "paidFrom": "OUTLET_WALLET|CENTRAL_CASH",
+        "method": "CASH|TRANSFER",
+        "note": "optional string"
+      },
+      "returns": "payment allocation against supplier payable and matching cash movement"
+    },
+    {
+      "action": "cash.movement.create",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": true,
+      "payload": {
+        "outletId": "UUID",
+        "businessDate": "YYYY-MM-DD",
+        "movementType": "FLOAT_IN|CASH_REMIT_TO_CENTRAL|CENTRAL_TRANSFER_TO_OUTLET|QRIS_TF_SETTLEMENT|ADMIN_ADJUSTMENT",
+        "amount": "positive integer rupiah",
+        "note": "required string"
+      },
+      "returns": "cash movement; role/type limits enforced"
+    },
+    {
+      "action": "cash.summary.get",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": false,
+      "payload": {
+        "outletId": "UUID",
+        "fromDate": "YYYY-MM-DD",
+        "toDate": "YYYY-MM-DD"
+      },
+      "returns": "physical outlet wallet, QRIS/TF, central movements and reconciliation differences separately"
+    },
+    {
+      "action": "cashAdvance.request",
+      "roles": [
+        "EMPLOYEE"
+      ],
+      "mutating": true,
+      "payload": {
+        "amount": "positive integer rupiah",
+        "needDate": "YYYY-MM-DD",
+        "note": "string"
+      },
+      "returns": "advance request status PENDING"
+    },
+    {
+      "action": "cashAdvance.review",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": false,
+      "payload": {
+        "requestId": "UUID"
+      },
+      "returns": "request details and employee balance context"
+    },
+    {
+      "action": "cashAdvance.decide",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": true,
+      "payload": {
+        "requestId": "UUID",
+        "decision": "APPROVE|REJECT",
+        "amountApproved": "integer rupiah when approved",
+        "note": "string"
+      },
+      "returns": "decision record"
+    },
+    {
+      "action": "cashAdvance.disburse",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": true,
+      "payload": {
+        "requestId": "UUID",
+        "paidFrom": "OUTLET_WALLET|CENTRAL_CASH",
+        "method": "CASH|TRANSFER",
+        "paidAt": "ISO-8601"
+      },
+      "returns": "disbursement and employee advance ledger entry"
+    },
+    {
+      "action": "earnings.mine",
+      "roles": [
+        "EMPLOYEE"
+      ],
+      "mutating": false,
+      "payload": {
+        "fromDate": "optional YYYY-MM-DD",
+        "toDate": "optional YYYY-MM-DD"
+      },
+      "returns": "own salary, allowance, bonus, advance deductions, withdrawals and unwithdrawn balance"
+    },
+    {
+      "action": "earnings.adjust",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": true,
+      "payload": {
+        "employeeId": "UUID",
+        "outletId": "UUID",
+        "businessDate": "YYYY-MM-DD",
+        "entryType": "ALLOWANCE|BONUS|CORRECTION",
+        "amount": "signed integer rupiah",
+        "reason": "required string"
+      },
+      "returns": "earnings ledger adjustment"
+    },
+    {
+      "action": "earnings.withdrawal.request",
+      "roles": [
+        "EMPLOYEE"
+      ],
+      "mutating": true,
+      "payload": {
+        "amount": "positive integer rupiah",
+        "note": "optional string"
+      },
+      "returns": "withdrawal request PENDING"
+    },
+    {
+      "action": "earnings.withdrawal.pay",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": true,
+      "payload": {
+        "withdrawalRequestId": "UUID",
+        "paidFrom": "OUTLET_WALLET|CENTRAL_CASH",
+        "method": "CASH|TRANSFER",
+        "paidAt": "ISO-8601"
+      },
+      "returns": "confirmed withdrawal and reduced available earnings balance"
+    },
+    {
+      "action": "dashboard.summary.get",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": false,
+      "payload": {
+        "outletId": "optional UUID",
+        "businessDate": "YYYY-MM-DD"
+      },
+      "returns": "role-filtered operational summary; employees see assigned outlet only"
+    },
+    {
+      "action": "reports.daily.list",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": false,
+      "payload": {
+        "fromDate": "YYYY-MM-DD",
+        "toDate": "YYYY-MM-DD",
+        "outletId": "optional UUID",
+        "status": "optional filter"
+      },
+      "returns": "daily report index and review status"
+    },
+    {
+      "action": "reports.supplier.get",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": false,
+      "payload": {
+        "supplierId": "UUID",
+        "fromDate": "YYYY-MM-DD",
+        "toDate": "YYYY-MM-DD",
+        "outletId": "optional UUID"
+      },
+      "returns": "received, sold allocation, returns, damage, supplier rights and paid amounts"
+    }
+  ],
+  "reservedPhaseTwoActions": [
+    {
+      "action": "orders.create",
+      "status": "reserved",
+      "reason": "DP, payment timing, owner-supplied vs outlet-stock allocation and delivery charges require a separate order policy."
+    },
+    {
+      "action": "orders.updateStatus",
+      "status": "reserved",
+      "reason": "Must enforce supplier-confirmed preparation and cancellation rules."
+    },
+    {
+      "action": "orders.cancel",
+      "status": "reserved",
+      "reason": "Cancellation must branch on supplier production status and confirmation."
+    }
+  ],
+  "errorCodes": [
+    {
+      "code": "INVALID_REQUEST",
+      "retryable": false
+    },
+    {
+      "code": "VALIDATION_ERROR",
+      "retryable": false
+    },
+    {
+      "code": "UNAUTHENTICATED",
+      "retryable": false
+    },
+    {
+      "code": "SESSION_EXPIRED",
+      "retryable": false
+    },
+    {
+      "code": "ACCOUNT_DISABLED",
+      "retryable": false
+    },
+    {
+      "code": "FORBIDDEN",
+      "retryable": false
+    },
+    {
+      "code": "OUTLET_FORBIDDEN",
+      "retryable": false
+    },
+    {
+      "code": "NOT_FOUND",
+      "retryable": false
+    },
+    {
+      "code": "VERSION_CONFLICT",
+      "retryable": false
+    },
+    {
+      "code": "IDEMPOTENCY_CONFLICT",
+      "retryable": false
+    },
+    {
+      "code": "REQUEST_IN_PROGRESS",
+      "retryable": true
+    },
+    {
+      "code": "LOCK_TIMEOUT",
+      "retryable": true
+    },
+    {
+      "code": "INSUFFICIENT_STOCK",
+      "retryable": false
+    },
+    {
+      "code": "STOCK_ALLOCATION_REQUIRED",
+      "retryable": false
+    },
+    {
+      "code": "AGREEMENT_INACTIVE",
+      "retryable": false
+    },
+    {
+      "code": "REPORT_ALREADY_SUBMITTED",
+      "retryable": false
+    },
+    {
+      "code": "REPORT_NOT_REVIEWABLE",
+      "retryable": false
+    },
+    {
+      "code": "BALANCE_EXCEEDED",
+      "retryable": false
+    },
+    {
+      "code": "RATE_LIMITED",
+      "retryable": true
+    },
+    {
+      "code": "RECOVERY_REQUIRED",
+      "retryable": false
+    },
+    {
+      "code": "SERVER_ERROR",
+      "retryable": true
+    }
+  ],
+  "dataRules": [
+    "Money is stored as integer rupiah; never use floating-point currency values.",
+    "Quantity is a non-negative integer for individual cakes unless a later unit explicitly requires decimal precision.",
+    "Date-only business dates use YYYY-MM-DD and are interpreted in Asia/Jakarta.",
+    "Timestamps are ISO-8601 with +07:00 offset and are generated by server for committed writes.",
+    "All financial and stock history is append-only; corrections use reversal/adjustment entries.",
+    "A product appears once in the sales list; source allocations are detail rows by stock receipt/agreement and must total the product quantity sold.",
+    "No FIFO or implicit supplier allocation is performed.",
+    "Beli Putus is owner-funded and does not create a supplier payable; supplier contact is reference data only.",
+    "Titip Jual creates supplier rights; settlement reduces payable and cash once, never profit twice.",
+    "CASH affects physical outlet wallet; QRIS_TF is tracked separately and does not increase physical wallet until settlement is recorded.",
+    "Leftover disposition is recorded by stock source; Admin policy governs whether carry-over, return or write-off is allowed.",
+    "Damage responsibility is derived from procurement type and damage stage; manual override requires Admin reason and audit.",
+    "The final user-defined Kas and Laporan formulas remain provisional until accounting definitions are reconciled."
+  ],
+  "idempotency": {
+    "key": "requestId",
+    "scope": "globally unique UUID per user action",
+    "retryRule": "Network retry must reuse the exact same requestId and payload.",
+    "conflictRule": "Same requestId with different action or payload hash returns IDEMPOTENCY_CONFLICT.",
+    "journalStates": [
+      "PREPARED",
+      "COMMITTED",
+      "FAILED_RECOVERY"
+    ],
+    "visibilityRule": "Business records are excluded from reports until their operation journal row is COMMITTED.",
+    "recoveryRule": "A scheduled/admin recovery process inspects stale PREPARED operations; it does not silently delete transaction rows."
+  },
+  "performanceTargets": {
+    "bootstrapP95Ms": 2000,
+    "attendanceSaveP95Ms": 2000,
+    "stockOrSalesSaveP95Ms": 3000,
+    "dailyReportSubmitP95Ms": 5000,
+    "dashboardP95Ms": 3000,
+    "loadProfile": {
+      "normalConcurrentUsers": 4,
+      "targetConcurrentUsers": 8,
+      "stressConcurrentUsers": 12
+    }
+  },
+  "releaseGates": [
+    "Bridge handshake verified on Android Chrome normal browsing and installed PWA path.",
+    "All server-side role and outlet authorization tests pass, including forged client role/outlet payloads.",
+    "Duplicate request retry creates exactly one business transaction.",
+    "Injected failure between detail writes and commit marker leaves hidden pending rows and no report double count.",
+    "Stock allocation totals, remaining balances and stock dispositions reconcile per supplier source.",
+    "Cash wallet reconciles from opening float and cash movements; QRIS/TF remains separate.",
+    "Supplier payable is reduced once and profit is not reduced again on payment.",
+    "Restore test from spreadsheet backup passes.",
+    "Load test at 4, 8 and 12 simultaneous users meets agreed performance thresholds or documented remediation is completed."
+  ]
+}

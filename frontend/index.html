@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#6b3f2a">
+  <meta name="description" content="Aplikasi manajemen operasional lapak kue pagi.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src https://script.google.com https://script.googleusercontent.com https://*.googleusercontent.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <title>Lapak Kue Assyifa</title>
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <div class="brand-mark" aria-hidden="true">KA</div>
+      <div class="brand-copy">
+        <strong>Lapak Kue Assyifa</strong>
+        <span>Manajemen lapak kue pagi</span>
+      </div>
+      <span class="connection-pill" id="connectionStatus">Belum terhubung</span>
+    </header>
+
+    <section class="hero" id="heroSection">
+      <p class="eyebrow">OPERASIONAL HARIAN</p>
+      <h1>Semua lapak, lebih tertata.</h1>
+      <p class="hero-copy">Kelola penerimaan kue, penjualan, laporan, dan uang lapak dari satu tempat.</p>
+    </section>
+
+    <section class="panel connection-panel" id="connectionPanel">
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">KONEKSI APLIKASI</p>
+          <h2>Hubungkan ke server</h2>
+        </div>
+        <span class="status-dot" id="connectionDot"></span>
+      </div>
+      <p class="muted" id="connectionMessage">Aplikasi perlu terhubung ke server sebelum digunakan.</p>
+      <button class="button button-primary" id="connectButton" type="button">Hubungkan aplikasi</button>
+    </section>
+
+    <section class="panel login-panel hidden" id="loginPanel">
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">AKSES AKUN</p>
+          <h2>Masuk ke aplikasi</h2>
+        </div>
+      </div>
+      <form id="loginForm" autocomplete="on">
+        <label for="loginIdentifier">Email atau username</label>
+        <input id="loginIdentifier" name="username" type="text" autocomplete="username" required maxlength="120" placeholder="Masukkan email atau username">
+        <label for="loginPassword">Password</label>
+        <input id="loginPassword" name="password" type="password" autocomplete="current-password" required minlength="10" placeholder="Masukkan password">
+        <p class="form-error" id="loginError" role="alert"></p>
+        <button class="button button-primary button-full" id="loginButton" type="submit">Masuk</button>
+      </form>
+      <p class="tiny-note">Akun dibuat oleh Admin. Pendaftaran mandiri tidak tersedia.</p>
+    </section>
+
+    <section class="dashboard hidden" id="dashboardPanel">
+      <div class="welcome-row">
+        <div>
+          <p class="eyebrow" id="roleLabel">DASHBOARD</p>
+          <h2 id="welcomeTitle">Selamat datang</h2>
+          <p class="muted" id="welcomeSubtitle"></p>
+        </div>
+        <button class="button button-quiet" id="logoutButton" type="button">Keluar</button>
+      </div>
+      <div class="panel">
+        <div class="panel-heading">
+          <div><p class="eyebrow">AKSES LAPAK</p><h3>Lapak yang dapat diakses</h3></div>
+        </div>
+        <div id="outletList" class="outlet-list"><p class="muted">Memuat daftar lapak…</p></div>
+      </div>
+      <div class="panel next-panel">
+        <p class="eyebrow">TAHAP PEMBANGUNAN</p>
+        <h3>Fondasi aplikasi sudah terhubung</h3>
+        <p class="muted">Login, sesi, pembatasan akses, dan database dasar disiapkan lebih dahulu. Modul stok, penjualan, rekap, supplier, kas, dan pendapatan karyawan akan dibangun bertahap setelah pengujian fondasi lulus.</p>
+        <div class="progress-track"><span></span></div>
+        <p class="tiny-note">Versi 0.1.0 — Foundation</p>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>Lapak Kue Assyifa</span><span>•</span><span>Foundation v0.1.0</span>
+    </footer>
+  </main>
+
+  <iframe id="gasBridgeFrame" title="Koneksi aman ke server aplikasi" class="bridge-frame" aria-hidden="true"></iframe>
+  <script src="./js/config.js" defer></script>
+  <script src="./js/bridge-client.js" defer></script>
+  <script src="./js/api-client.js" defer></script>
+  <script src="./js/app.js" defer></script>
+</body>
+</html>

@@ -42,12 +42,13 @@ Satu Google Spreadsheet pusat (32 tab)
 
 ## Quick start
 
-1. Buat proyek Google Apps Script baru, lalu salin isi `gas/` atau gunakan `clasp` mengikuti `docs/deployment.md`.
-2. Set Script Properties sesuai panduan. Jangan memasukkan ID Spreadsheet, kredensial, atau token ke file frontend.
-3. Jalankan fungsi setup manual dari Apps Script Editor.
-4. Deploy GAS Web App dan masukkan URL `/exec` ke `frontend/js/config.js`.
-5. Atur GitHub Pages → Source: **GitHub Actions**. Workflow akan menerbitkan folder `/frontend` secara otomatis.
-6. Jalankan `npm install` dan `npm run check` secara lokal.
+1. Siapkan repository GitHub bernama `lapak-kue-assyifa-new`.
+2. Buat proyek Google Apps Script baru, lalu salin isi `gas/` atau gunakan `clasp` mengikuti `docs/deployment.md`.
+3. Set Script Properties sesuai panduan. Jangan memasukkan ID Spreadsheet, kredensial, atau token ke file frontend.
+4. Jalankan fungsi setup manual dari Apps Script Editor.
+5. Deploy GAS Web App dan masukkan URL `/exec` ke `frontend/js/config.js`.
+6. Atur GitHub Pages → Source: **GitHub Actions**. Workflow akan menerbitkan folder `/frontend` secara otomatis.
+7. Jalankan `npm install` dan `npm run check` secara lokal.
 
 ## Aturan yang tidak boleh dilanggar
 

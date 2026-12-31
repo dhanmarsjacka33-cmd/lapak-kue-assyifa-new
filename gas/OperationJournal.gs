@@ -1,0 +1,51 @@
+function operationPayloadHash_(request) {
+  return sha256Hex_(canonicalJson_({ action: request.action, payload: request.payload || {} }));
+}
+
+/*
+ * Shared write wrapper for the upcoming transaction modules.
+ * The lock intentionally spans the short critical read/validate/write/commit section.
+ * Do not call network services or perform large report calculations inside writer().
+ */
+function runIdempotentWrite_(request, user, writer) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(APP_CONFIG.LOCK_WAIT_MS)) throw appError_("LOCK_TIMEOUT", "Server sedang memproses transaksi lain. Silakan ulangi dengan request yang sama.", true);
+  let journalRecord = null;
+  try {
+    const requestId = String(request.requestId);
+    const payloadHash = operationPayloadHash_(request);
+    journalRecord = dbFindOne_("RequestIdempotency", function (row) { return String(row.request_id) === requestId; });
+    if (journalRecord) {
+      if (String(journalRecord.user_id) !== String(user.user_id) || String(journalRecord.action) !== String(request.action) || String(journalRecord.payload_hash) !== payloadHash) {
+        throw appError_("IDEMPOTENCY_CONFLICT", "ID request sudah pernah digunakan untuk data yang berbeda.");
+      }
+      if (journalRecord.status === "COMMITTED") return JSON.parse(journalRecord.result_json || "{}");
+      if (journalRecord.status === "PREPARED") throw appError_("REQUEST_IN_PROGRESS", "Transaksi masih diproses. Periksa kembali sebelum mengirim ulang.", true);
+      throw appError_("RECOVERY_REQUIRED", "Transaksi sebelumnya memerlukan pemeriksaan Admin.");
+    }
+
+    dbAppendObjects_("RequestIdempotency", [{
+      request_id: requestId, user_id: user.user_id, action: request.action,
+      payload_hash: payloadHash, status: "PREPARED", result_json: "",
+      created_at: serverTimeIso_(), completed_at: ""
+    }]);
+
+    try {
+      const result = writer(requestId) || {};
+      dbUpdateByKey_("RequestIdempotency", "request_id", requestId, {
+        status: "COMMITTED", result_json: JSON.stringify(result), completed_at: serverTimeIso_()
+      });
+      return result;
+    } catch (error) {
+      dbUpdateByKey_("RequestIdempotency", "request_id", requestId, { status: "FAILED_RECOVERY", completed_at: serverTimeIso_() });
+      throw error;
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function operationIsCommitted_(requestId) {
+  const row = dbFindOne_("RequestIdempotency", function (item) { return String(item.request_id) === String(requestId); });
+  return Boolean(row && row.status === "COMMITTED");
+}

@@ -1,0 +1,17 @@
+{
+  "name": "lapak-kue-assyifa-new",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Fondasi aplikasi manajemen lapak kue pagi - GitHub Pages + Google Apps Script + Google Sheets",
+  "scripts": {
+    "test": "node --test tests/*.test.cjs",
+    "check": "node scripts/check-syntax.cjs && node --test tests/*.test.cjs",
+    "gas:login": "clasp login",
+    "gas:push": "clasp push",
+    "gas:open": "clasp open"
+  },
+  "devDependencies": {
+    "@google/clasp": "^3.0.6"
+  },
+  "engines": { "node": ">=20" }
+}

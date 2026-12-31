@@ -1,0 +1,42 @@
+const IMPLEMENTED_ACTIONS = Object.freeze([
+  "auth.login", "auth.logout", "auth.me", "auth.changePassword", "app.bootstrap", "outlets.list"
+]);
+
+function bridgeDispatch(request) {
+  let requestId = request && typeof request.requestId === "string" ? request.requestId : null;
+  try {
+    validateRequest_(request);
+    const data = routeRequest_(request);
+    return successResponse_(request.requestId, data);
+  } catch (error) {
+    return failureResponse_(requestId, error);
+  }
+}
+
+function validateRequest_(request) {
+  if (!request || typeof request !== "object" || Array.isArray(request)) throw appError_("INVALID_REQUEST", "Format request tidak valid.");
+  if (request.protocolVersion !== APP_CONFIG.PROTOCOL_VERSION) throw appError_("INVALID_REQUEST", "Versi protokol tidak didukung.");
+  if (typeof request.requestId !== "string" || !/^[A-Za-z0-9-]{12,100}$/.test(request.requestId)) throw appError_("INVALID_REQUEST", "Request ID tidak valid.");
+  if (typeof request.action !== "string" || request.action.length > 100) throw appError_("INVALID_REQUEST", "Nama action tidak valid.");
+  const size = JSON.stringify(request).length;
+  if (size > APP_CONFIG.MAX_REQUEST_BYTES) throw appError_("INVALID_REQUEST", "Ukuran request terlalu besar.");
+  if (request.payload !== undefined && (request.payload === null || typeof request.payload !== "object" || Array.isArray(request.payload))) throw appError_("INVALID_REQUEST", "Payload harus berupa object.");
+  if (!API_ACTIONS[request.action]) throw appError_("INVALID_REQUEST", "Action tidak dikenal.");
+}
+
+function routeRequest_(request) {
+  const action = request.action;
+  if (action === "auth.login") return authLogin_(request.payload || {}, request.requestId);
+
+  const context = activeSession_(request.sessionToken);
+  const definition = API_ACTIONS[action];
+  if (definition.roles.indexOf(String(context.user.role)) < 0) throw appError_("FORBIDDEN", "Anda tidak memiliki izin untuk tindakan ini.");
+
+  if (action === "auth.logout") return authLogout_(context, request.requestId);
+  if (action === "auth.me") return authMe_(context);
+  if (action === "auth.changePassword") return authChangePassword_(context, request.payload || {}, request.requestId);
+  if (action === "app.bootstrap") return appBootstrap_(context);
+  if (action === "outlets.list") return { outlets: authListOutlets_(context) };
+
+  throw appError_("FEATURE_NOT_READY", "Fitur ini belum diaktifkan. Fondasi autentikasi dan database sedang diuji terlebih dahulu.");
+}
