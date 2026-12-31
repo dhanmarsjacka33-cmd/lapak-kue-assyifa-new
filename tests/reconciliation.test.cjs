@@ -7,15 +7,42 @@ const root = path.resolve(__dirname, '..');
 
 function loadOperationReconciliation(fixtures) {
   const source = fs.readFileSync(path.join(root, 'gas/OperationsService.gs'), 'utf8');
+  const committedRequest = 'request-1';
+  const stockReceipts = fixtures.stock.map((item) => ({
+    receipt_id: item.stockReceiptId, outlet_id: 'outlet-1',
+    product_id: item.productId, supplier_id: item.supplierId,
+    procurement_type_snapshot: item.procurementType,
+    capital_unit_cost_snapshot: item.unitCost,
+    supplier_entitlement_snapshot: item.supplierEntitlement,
+    leftover_policy_snapshot: item.leftoverPolicy,
+    qty_received: item.quantityAvailable
+  }));
+  const stockMovements = fixtures.stock.map((item) => ({
+    stock_movement_id: 'receipt-move-' + item.stockReceiptId,
+    receipt_id: item.stockReceiptId, outlet_day_id: 'day-1',
+    movement_type: 'RECEIPT', qty_delta: item.quantityAvailable,
+    request_id: committedRequest, created_at: '2026-12-31T06:00:00+07:00'
+  })).concat((fixtures.proposals || []).map((item, index) => ({
+    stock_movement_id: 'proposal-' + index, receipt_id: item.stockReceiptId,
+    outlet_day_id: 'day-1', movement_type: 'DISPOSITION_PROPOSED',
+    qty_delta: 0, reference_type: 'OUTLET_DAY_DISPOSITION',
+    reference_id: 'day-1',
+    reason: JSON.stringify({ disposition: item.disposition, quantityRemaining: item.quantityRemaining, quantityReturned: item.quantityReturned }),
+    request_id: committedRequest, created_at: '2026-12-31T17:00:00+07:00'
+  })));
   const context = {
-    opStockForOutlet_: () => fixtures.stock,
-    opLatestDispositionProposals_: () => fixtures.proposals,
+    dbReadObjects_: (table) => {
+      if (table === 'RequestIdempotency') return [{ request_id: committedRequest, status: 'COMMITTED' }];
+      if (table === 'StockReceipts') return stockReceipts;
+      if (table === 'StockMovements') return stockMovements;
+      if (table === 'DailySalesLines') return (fixtures.lines || []).map((row) => Object.assign({ request_id: committedRequest }, row));
+      return [];
+    },
     mdFind_: (table, key, id) => {
       if (table === 'DailySales') return fixtures.sales;
       if (table === 'Products') return fixtures.products[id] || null;
       return null;
-    },
-    dbReadObjects_: (table) => table === 'DailySalesLines' ? fixtures.lines : []
+    }
   };
   vm.runInNewContext(source, context);
   return context.opBuildStockReconciliation_('outlet-1', 'day-1', 'sales-1');
@@ -86,23 +113,27 @@ test('operating profit subtracts Beli Putus capital, supplier rights and expense
   const context = {
     dbReadObjects_: (table) => {
       const data = {
+        RequestIdempotency: [{ request_id: 'request-1', status: 'COMMITTED' }],
         OutletDays: [{ outlet_day_id: 'day-1', outlet_id: 'outlet-1', business_date: '2026-12-31', status: 'CLOSED' }],
-        DailySales: [{ daily_sales_id: 'sales-1', outlet_day_id: 'day-1', status: 'APPROVED', gross_sales_amount: 1000 }],
+        DailySales: [{ daily_sales_id: 'sales-1', outlet_day_id: 'day-1', status: 'APPROVED', gross_sales_amount: 1000, request_id: 'request-1' }],
         StockReceipts: [
-          { receipt_id: 'receipt-a', outlet_id: 'outlet-1', outlet_day_id: 'day-1', procurement_type_snapshot: 'BUY_PUTUS', qty_received: 10, capital_unit_cost_snapshot: 20 },
-          { receipt_id: 'receipt-b', outlet_id: 'outlet-1', outlet_day_id: 'day-1', procurement_type_snapshot: 'TITIP_JUAL', qty_received: 5, capital_unit_cost_snapshot: '' }
+          { receipt_id: 'receipt-a', outlet_id: 'outlet-1', outlet_day_id: 'day-1', procurement_type_snapshot: 'BUY_PUTUS', qty_received: 10, capital_unit_cost_snapshot: 20, request_id: 'request-1' },
+          { receipt_id: 'receipt-b', outlet_id: 'outlet-1', outlet_day_id: 'day-1', procurement_type_snapshot: 'TITIP_JUAL', qty_received: 5, capital_unit_cost_snapshot: '', request_id: 'request-1' }
         ],
-        DailySalesLines: [{ sales_line_id: 'line-1', daily_sales_id: 'sales-1', product_id: 'product-1', qty_sold: 5 }],
+        DailySalesLines: [{ sales_line_id: 'line-1', daily_sales_id: 'sales-1', product_id: 'product-1', qty_sold: 5, request_id: 'request-1' }],
         SalesSourceAllocations: [
-          { sales_line_id: 'line-1', receipt_id: 'receipt-b', procurement_type_snapshot: 'TITIP_JUAL', supplier_right_amount: 100 }
+          { sales_line_id: 'line-1', receipt_id: 'receipt-b', procurement_type_snapshot: 'TITIP_JUAL', supplier_right_amount: 100, request_id: 'request-1' }
         ],
-        Expenses: [{ expense_id: 'expense-1', outlet_day_id: 'day-1', amount: 50 }]
+        Expenses: [{ expense_id: 'expense-1', outlet_day_id: 'day-1', amount: 50, request_id: 'request-1' }]
       };
       return data[table] || [];
     },
-    opReadCommitted_: (table) => table === 'StockMovements' ? [
-      { receipt_id: 'receipt-a', outlet_day_id: 'day-1', movement_type: 'EXPIRED_LOSS', qty_delta: -2, responsible_party: 'BUSINESS' }
-    ] : [],
+    opReadCommitted_: (table) => {
+      const rows = (data[table] || []);
+      return table === 'StockMovements' ? [
+        { receipt_id: 'receipt-a', outlet_day_id: 'day-1', movement_type: 'EXPIRED_LOSS', qty_delta: -2, responsible_party: 'BUSINESS', request_id: 'request-1' }
+      ] : rows;
+    },
     dateOnly_: (value) => String(value).slice(0, 10)
   };
   vm.runInNewContext(source, context);
