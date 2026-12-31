@@ -5,7 +5,7 @@ function payrollRequestsList_(context, payload) {
   const employees = dbReadObjects_("Employees");
   const employeeMap = {};
   employees.forEach(function (row) { employeeMap[String(row.employee_id)] = row; });
-  const advances = dbReadObjects_("CashAdvanceRequests").filter(function (row) {
+  const advances = opReadCommitted_("CashAdvanceRequests").filter(function (row) {
     return status === "ALL" || String(row.status) === status;
   }).map(function (row) {
     const employee = employeeMap[String(row.employee_id)] || {};
@@ -17,7 +17,7 @@ function payrollRequestsList_(context, payload) {
       requestedAt: String(row.created_at || "")
     };
   });
-  const withdrawals = dbReadObjects_("EmployeePayoutRequests").filter(function (row) {
+  const withdrawals = opReadCommitted_("EmployeePayoutRequests").filter(function (row) {
     return status === "ALL" || String(row.status) === status;
   }).map(function (row) {
     const employee = employeeMap[String(row.employee_id)] || {};
