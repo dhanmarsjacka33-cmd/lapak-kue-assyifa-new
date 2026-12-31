@@ -36,8 +36,8 @@ test('all sheets have unique column names and known key tables', () => {
 });
 
 test('API contract has 58 unique actions and reserved order phase stays separate', () => {
-  assert.equal(contract.actions.length, 58);
-  assert.equal(new Set(contract.actions.map((action) => action.action)).size, 58);
+  assert.equal(contract.actions.length, 59);
+  assert.equal(new Set(contract.actions.map((action) => action.action)).size, 59);
   assert.ok(contract.reservedPhaseTwoActions.some((action) => action.action === 'orders.create'));
 });
 
