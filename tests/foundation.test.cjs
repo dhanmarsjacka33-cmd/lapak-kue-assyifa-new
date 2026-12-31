@@ -401,55 +401,10 @@ test('PBKDF2 implementation matches the standard HMAC-SHA256 vector', () => {
 
   const iterations = 10000;
   const expected = crypto.pbkdf2Sync(password, salt, iterations, 32, 'sha256').toString('hex');
-  const stored = 'pbkdf2-sha256
-  const source = readSource('gas/Config.gs');
-  function loadOrigins(raw) {
-    const context = {
-      PropertiesService: { getScriptProperties: () => ({ getProperty: () => raw }) },
-      appError_: (code, message) => Object.assign(new Error(message), { appCode: code })
-    };
-    vm.runInNewContext(source, context);
-    return JSON.parse(JSON.stringify(context.appOrigins_()));
-  }
-  assert.throws(() => loadOrigins(''), (error) => error.appCode === 'CONFIG_ERROR');
-  assert.throws(() => loadOrigins('http://example.com'), (error) => error.appCode === 'CONFIG_ERROR');
-  assert.throws(() => loadOrigins('*'), (error) => error.appCode === 'CONFIG_ERROR');
-  assert.deepEqual(loadOrigins('https://example.github.io https://example.github.io'), ['https://example.github.io']);
-});
- + iterations + '
-  const source = readSource('gas/Config.gs');
-  function loadOrigins(raw) {
-    const context = {
-      PropertiesService: { getScriptProperties: () => ({ getProperty: () => raw }) },
-      appError_: (code, message) => Object.assign(new Error(message), { appCode: code })
-    };
-    vm.runInNewContext(source, context);
-    return JSON.parse(JSON.stringify(context.appOrigins_()));
-  }
-  assert.throws(() => loadOrigins(''), (error) => error.appCode === 'CONFIG_ERROR');
-  assert.throws(() => loadOrigins('http://example.com'), (error) => error.appCode === 'CONFIG_ERROR');
-  assert.throws(() => loadOrigins('*'), (error) => error.appCode === 'CONFIG_ERROR');
-  assert.deepEqual(loadOrigins('https://example.github.io https://example.github.io'), ['https://example.github.io']);
-});
- + expected;
+  const stored = 'pbkdf2-sha256$' + iterations + '$' + expected;
   assert.equal(context.verifyPassword_(password, saltHex, stored), true);
   assert.equal(context.verifyPassword_('wrong-password', saltHex, stored), false);
-  assert.equal(context.verifyPassword_(password, saltHex, 'pbkdf2-sha256$999999
-  const source = readSource('gas/Config.gs');
-  function loadOrigins(raw) {
-    const context = {
-      PropertiesService: { getScriptProperties: () => ({ getProperty: () => raw }) },
-      appError_: (code, message) => Object.assign(new Error(message), { appCode: code })
-    };
-    vm.runInNewContext(source, context);
-    return JSON.parse(JSON.stringify(context.appOrigins_()));
-  }
-  assert.throws(() => loadOrigins(''), (error) => error.appCode === 'CONFIG_ERROR');
-  assert.throws(() => loadOrigins('http://example.com'), (error) => error.appCode === 'CONFIG_ERROR');
-  assert.throws(() => loadOrigins('*'), (error) => error.appCode === 'CONFIG_ERROR');
-  assert.deepEqual(loadOrigins('https://example.github.io https://example.github.io'), ['https://example.github.io']);
-});
- + expected), false);
+  assert.equal(context.verifyPassword_(password, saltHex, 'pbkdf2-sha256$999999$' + expected), false);
 });
 
 test('API envelope validation rejects malformed IDs, unknown actions, oversized requests and invalid payloads', () => {
