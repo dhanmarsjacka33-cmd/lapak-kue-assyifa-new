@@ -1,21 +1,3 @@
-const IMPLEMENTED_ACTIONS = Object.freeze([
-  "auth.login", "auth.logout", "auth.me", "auth.changePassword", "app.bootstrap",
-  "outlets.list", "outlets.save", "employees.list", "employees.save", "employees.disable",
-  "products.list", "products.save", "products.archive",
-  "suppliers.list", "suppliers.save", "suppliers.archive",
-  "agreements.list", "agreements.save", "agreements.deactivate",
-  "attendance.clockIn", "attendance.clockOut", "attendance.mine",
-  "stock.plan.get", "stock.plan.save", "stock.receive", "stock.available", "stock.damage.record",
-  "sales.draft.get", "sales.draft.save",
-  "dailyReport.stockDisposition.save", "dailyReport.submit", "dailyReport.review",
-  "dailyReport.approve", "dailyReport.reject",
-  "expenseCategories.list", "expenseCategories.save", "expenses.create",
-  "supplierPayments.create", "cash.movement.create", "cash.summary.get",
-  "cashAdvance.request", "cashAdvance.review", "cashAdvance.decide", "cashAdvance.disburse",
-  "earnings.mine", "earnings.adjust", "earnings.withdrawal.request", "earnings.withdrawal.pay",
-  "orders.create", "orders.list", "orders.status.update", "orders.cancel",
-  "dashboard.summary.get", "reports.daily.list", "reports.supplier.get"
-]);
 
 function bridgeDispatch(request) {
   let requestId = request && typeof request.requestId === "string" ? request.requestId : null;
