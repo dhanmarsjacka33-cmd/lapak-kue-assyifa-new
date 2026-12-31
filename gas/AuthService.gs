@@ -238,6 +238,15 @@ function requireRole_(context, allowedRoles) {
 function employeeCanAccessOutlet_(user, outletId) {
   if (String(user.role) === "ADMIN") return true;
   if (!user.employee_id) return false;
+
+  // Employment status is an independent server-side gate. Access rows may take
+  // longer to be closed during a recovery scenario, but an inactive employee
+  // must lose outlet access immediately.
+  const employee = dbFindOne_("Employees", function (row) {
+    return String(row.employee_id) === String(user.employee_id) && String(row.employment_status) === "ACTIVE";
+  });
+  if (!employee) return false;
+
   const today = Utilities.formatDate(serverNow_(), APP_CONFIG.TIMEZONE, "yyyy-MM-dd");
   return dbReadObjects_("EmployeeOutletAccess").some(function (row) {
     const from = dateOnly_(row.valid_from);
