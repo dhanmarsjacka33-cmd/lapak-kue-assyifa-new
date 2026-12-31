@@ -88,8 +88,10 @@ function makeApiCallHarness(request) {
     pendingOperation: null,
     mutationInFlight: null
   };
+  const logoutButton = { disabled: false };
   const context = {
     state,
+    $: () => logoutButton,
     MUTATING_ACTIONS: new Set(['auth.login', 'auth.logout', 'sales.draft.save', 'orders.create', 'operations.status.get']),
     TRANSACTION_ACTIONS: new Set(['sales.draft.save', 'orders.create']),
     createRequestId: () => 'request-' + (++nextRequestId),
@@ -97,7 +99,7 @@ function makeApiCallHarness(request) {
     clearPendingOperation: () => { state.pendingOperation = null; }
   };
   vm.runInNewContext(extractApiCall() + '\nthis.__apiCall = apiCall;', context);
-  return { call: context.__apiCall, state };
+  return { call: context.__apiCall, state, logoutButton };
 }
 
 test('bridge handshake accepts only an allowed descendant frame', async () => {
@@ -257,6 +259,23 @@ test('uncertain transaction persists a pending marker and blocks a new request I
     harness.call('sales.draft.save', { total: 12000 }),
     /Transaksi sebelumnya belum jelas statusnya/
   );
+});
+
+test('logout is disabled during a write and pending marker keeps the initiating user', async () => {
+  let rejectWrite;
+  const harness = makeApiCallHarness(() => new Promise((resolve, reject) => { rejectWrite = reject; }));
+  const write = harness.call('sales.draft.save', { total: 12000 });
+  assert.equal(harness.logoutButton.disabled, true);
+
+  // Simulate an auth-state transition while the request is still unresolved.
+  harness.state.user = null;
+  const error = new Error('response timeout');
+  error.uncertain = true;
+  rejectWrite(error);
+
+  await assert.rejects(write, /response timeout/);
+  assert.equal(harness.logoutButton.disabled, false);
+  assert.equal(harness.state.pendingOperation.userId, 'employee-1');
 });
 
 test('HTML/PWA assets preserve mobile and security foundations', () => {
