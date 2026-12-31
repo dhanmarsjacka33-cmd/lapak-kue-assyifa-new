@@ -531,7 +531,7 @@ function opStockAfterDraftSales_(outletId, outletDayId, salesId) {
   }).filter(function (item) { return item.quantityAvailable > 0; });
 }
 
-function opDailyReportSnapshot_(day, sales) {
+function opDailyReportSnapshot_(day, sales, reconciliation) {
   const lines = dbReadObjects_("DailySalesLines").filter(function (row) { return String(row.daily_sales_id) === String(sales.daily_sales_id); });
   const allocations = dbReadObjects_("SalesSourceAllocations");
   const payments = dbReadObjects_("DailyPaymentBreakdown").filter(function (row) { return String(row.daily_sales_id) === String(sales.daily_sales_id); });
@@ -543,7 +543,7 @@ function opDailyReportSnapshot_(day, sales) {
     lines: lines.map(function (line) {
       return { salesLineId: line.sales_line_id, productId: line.product_id, quantity: Number(line.qty_sold || 0), unitPrice: Number(line.unit_selling_price_snapshot || 0), gross: Number(line.gross_sales_amount || 0), allocations: allocations.filter(function (a) { return String(a.sales_line_id) === String(line.sales_line_id); }).map(function (a) { return { allocationId: a.allocation_id, receiptId: a.receipt_id, quantity: Number(a.allocated_qty || 0), procurementType: a.procurement_type_snapshot, supplierRight: Number(a.supplier_right_amount || 0) }; }) };
     }),
-    stock: opStockAfterDraftSales_(day.outlet_id, day.outlet_day_id, sales.daily_sales_id),
+    stock: reconciliation ? reconciliation.sources.filter(function (source) { return source.quantityRemaining > 0; }) : opStockForOutlet_(day.outlet_id),
     dispositions: opLatestDispositionProposals_(day.outlet_day_id)
   };
 }
@@ -570,7 +570,7 @@ function opDailyReportSubmit_(context, payload, request) {
     const reconciliation = opBuildStockReconciliation_(outletId, day.outlet_day_id, sales.daily_sales_id);
     if (reconciliation.issues.length) throw appError_("STOCK_RECONCILIATION_MISMATCH", "Rekonsiliasi penjualan dan sisa stok belum cocok. Periksa jumlah sumber stok sebelum mengirim laporan.", false, { issues: reconciliation.issues });
     const revision = dbReadObjects_("DailyReports").filter(function (row) { return String(row.outlet_day_id) === String(day.outlet_day_id); }).reduce(function (max, row) { return Math.max(max, Number(row.revision_no || 0)); }, 0) + 1;
-    const snapshot = opDailyReportSnapshot_(day, sales);
+    const snapshot = opDailyReportSnapshot_(day, sales, reconciliation);
     snapshot.stockReconciliation = reconciliation;
     snapshot.cashReconciliation = {
       expected: Number(day.cash_expected_amount || 0), actual: Number(day.cash_actual_amount || 0),
@@ -608,8 +608,8 @@ function opDailyReportReview_(context, payload) {
   };
 }
 
-function opFinalizeDispositions_(context, day, requestId) {
-  const reconciliation = opBuildStockReconciliation_(day.outlet_id, day.outlet_day_id, mdFind_("DailySales", "outlet_day_id", day.outlet_day_id).daily_sales_id);
+function opFinalizeDispositions_(context, day, sales, requestId) {
+  const reconciliation = opBuildStockReconciliation_(day.outlet_id, day.outlet_day_id, sales.daily_sales_id);
   if (reconciliation.issues.length) throw appError_("STOCK_RECONCILIATION_MISMATCH", "Rekonsiliasi sumber stok belum lulus.");
   const finalized = [];
   reconciliation.sources.forEach(function (source) {
@@ -773,7 +773,7 @@ function opDailyReportApprove_(context, payload, request) {
     const sales = mdFind_("DailySales", "daily_sales_id", snapshot.dailySalesId);
     if (!day || !sales || sales.status !== "SUBMITTED") throw appError_("REPORT_NOT_REVIEWABLE", "Data penjualan atau hari operasional tidak sesuai.");
     opPostApprovedSales_(context, day, sales, requestId);
-    const dispositions = opFinalizeDispositions_(context, day, requestId);
+    const dispositions = opFinalizeDispositions_(context, day, sales, requestId);
     const returnShortages = dispositions.filter(function (item) { return Number(item.shortage || 0) > 0; });
     if (returnShortages.length && !note) throw appError_("VALIDATION_ERROR", "Admin wajib memberi catatan saat menyetujui selisih retur supplier.");
     const earningEntries = opAccrueAttendance_(context, day, requestId);
