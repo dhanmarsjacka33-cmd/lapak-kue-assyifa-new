@@ -6,6 +6,7 @@ const API_ACTIONS = Object.freeze({
   "auth.changePassword": { roles: ["ADMIN", "EMPLOYEE"], mutating: true },
   "app.bootstrap": { roles: ["ADMIN", "EMPLOYEE"], mutating: false },
   "outlets.list": { roles: ["ADMIN", "EMPLOYEE"], mutating: false },
+  "outlets.save": { roles: ["ADMIN"], mutating: true },
   "employees.list": { roles: ["ADMIN"], mutating: false },
   "employees.save": { roles: ["ADMIN"], mutating: true },
   "employees.disable": { roles: ["ADMIN"], mutating: true },
