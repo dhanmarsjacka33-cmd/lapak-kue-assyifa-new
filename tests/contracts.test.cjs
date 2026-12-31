@@ -162,7 +162,11 @@ test('service worker caches only explicit PWA shell assets', () => {
     clients: { claim: () => Promise.resolve() },
     skipWaiting: () => Promise.resolve()
   };
-  vm.runInNewContext(source, { self, URL, Promise, caches: {}, fetch() {} });
+  vm.runInNewContext(source, {
+    self, URL, Promise,
+    caches: { match: () => Promise.resolve({ cached: true }) },
+    fetch() { throw new Error('Network fetch should not be needed for this allowlist test'); }
+  });
 
   function isIntercepted(url, method) {
     let intercepted = false;
