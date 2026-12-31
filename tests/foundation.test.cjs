@@ -145,7 +145,9 @@ function createJournalHarness(initialRows) {
   const rows = { RequestIdempotency: (initialRows || []).map((row) => Object.assign({}, row)) };
   const lockState = { acquired: 0, released: 0 };
   context = {
-    APP_CONFIG: { LOCK_WAIT_MS: 5000 },
+    APP_CONFIG: { LOCK_WAIT_MS: 5000, LOGIN_MAX_ATTEMPTS: 5, LOGIN_LOCK_SECONDS: 900 },
+    serverNow_: () => new Date('2026-12-31T12:00:00+07:00'),
+    isTrue_: (value) => value === true || String(value).toUpperCase() === 'TRUE' || String(value) === '1',
     LockService: { getScriptLock: () => ({
       tryLock: () => { lockState.acquired += 1; return true; },
       releaseLock: () => { lockState.released += 1; }
@@ -155,6 +157,7 @@ function createJournalHarness(initialRows) {
     serverTimeIso_: () => '2026-12-31T12:00:00+07:00',
     appError_: (code, message, retryable) => Object.assign(new Error(message), { appCode: code, retryable: Boolean(retryable) }),
     dbFindOne_: (table, predicate) => (rows[table] || []).find(predicate) || null,
+    dbFindFreshOne_: (table, predicate) => (rows[table] || []).find(predicate) || null,
     dbReadObjects_: (table) => (rows[table] || []).map((row) => Object.assign({}, row))
   };
   context.dbAppendObjects_ = (table, records) => {
@@ -259,6 +262,56 @@ test('health check is read-only and does not invoke schema migration', () => {
   assert.ok(block.includes('dbSchemaInspection_()'));
   assert.ok(!block.includes('dbEnsureSchema_()'));
   assert.ok(!block.includes('dbMigrateSchemaManually_()'));
+});
+
+test('a request waiting for the write lock is rejected after its session is revoked', () => {
+  const harness = createJournalHarness();
+  harness.rows.UserSessions = [{
+    session_id: 'session-1', user_id: 'user-1',
+    expires_at: '2027-01-30T12:00:00+07:00', revoked_at: '2026-12-31T11:59:00+07:00'
+  }];
+  harness.rows.Users = [{ user_id: 'user-1', role: 'EMPLOYEE', employee_id: 'employee-1', is_active: true }];
+
+  assert.throws(
+    () => harness.context.runIdempotentWrite_({
+      requestId: 'request-revoked', action: 'records.save', payload: {},
+      _authSessionId: 'session-1', _authUserId: 'user-1'
+    }, { user_id: 'user-1', role: 'EMPLOYEE', employee_id: 'employee-1' }, () => {
+      harness.context.dbAppendObjects_('Records', [{ value: 'should-not-write' }]);
+      return { ok: true };
+    }),
+    (error) => error.appCode === 'UNAUTHENTICATED'
+  );
+  assert.equal(harness.rows.RequestIdempotency.length, 0);
+  assert.equal(harness.rows.Records, undefined);
+});
+
+test('login attempt reservations are serialized and count every attempt', () => {
+  const state = { values: new Map(), acquired: 0, released: 0, ttl: 0 };
+  const context = {
+    APP_CONFIG: { LOCK_WAIT_MS: 5000, LOGIN_MAX_ATTEMPTS: 5, LOGIN_LOCK_SECONDS: 900 },
+    LockService: { getScriptLock: () => ({
+      tryLock: () => { state.acquired += 1; return true; },
+      releaseLock: () => { state.released += 1; }
+    }) },
+    appError_: (code, message, retryable) => Object.assign(new Error(message), { appCode: code, retryable: Boolean(retryable) })
+  };
+  vm.runInNewContext(readSource('gas/AuthService.gs'), context);
+  const cache = {
+    get: (key) => state.values.get(key) || null,
+    put: (key, value, ttl) => { state.values.set(key, value); state.ttl = ttl; }
+  };
+  for (let i = 1; i <= 5; i += 1) {
+    assert.equal(context.authReserveLoginAttempt_(cache, 'login:test'), i);
+  }
+  assert.throws(
+    () => context.authReserveLoginAttempt_(cache, 'login:test'),
+    (error) => error.appCode === 'RATE_LIMITED'
+  );
+  assert.equal(state.values.get('login:test'), '5');
+  assert.equal(state.ttl, 900);
+  assert.equal(state.acquired, 6);
+  assert.equal(state.released, 6);
 });
 
 test('idempotent write commits once and returns the original result on safe replay', () => {
