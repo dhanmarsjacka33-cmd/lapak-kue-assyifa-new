@@ -12,30 +12,7 @@ function dbSchemaTable_(tableName) {
 }
 
 function dbEnsureSchema_() {
-  const ss = dbSpreadsheet_();
-  DB_SCHEMA.tables.forEach(function (table) {
-    let sheet = ss.getSheetByName(table.name);
-    if (!sheet) sheet = ss.insertSheet(table.name);
-    const expected = table.columns.map(function (column) { return column.name; });
-    const lastRow = sheet.getLastRow();
-    const lastColumn = sheet.getLastColumn();
-    if (lastRow === 0 || lastColumn === 0) {
-      sheet.getRange(1, 1, 1, expected.length).setValues([expected]);
-      sheet.setFrozenRows(1);
-      sheet.getRange(1, 1, 1, expected.length).setFontWeight("bold").setBackground("#6b3f2a").setFontColor("#ffffff");
-      sheet.autoResizeColumns(1, Math.min(expected.length, 20));
-      return;
-    }
-    const actual = sheet.getRange(1, 1, 1, Math.max(lastColumn, 1)).getValues()[0].map(String);
-    if (actual.length !== expected.length || expected.some(function (name, index) { return actual[index] !== name; })) {
-      throw appError_("SCHEMA_MISMATCH", "Header sheet " + table.name + " tidak sama dengan schema. Tidak ada perubahan otomatis yang dilakukan.");
-    }
-  });
-  const defaultSheet = ss.getSheetByName("Sheet1");
-  if (defaultSheet && defaultSheet.getLastRow() === 0 && DB_SCHEMA.tables.every(function (table) { return table.name !== "Sheet1"; })) {
-    ss.deleteSheet(defaultSheet);
-  }
-  return { spreadsheetId: ss.getId(), spreadsheetUrl: ss.getUrl(), sheetCount: DB_SCHEMA.tables.length };
+  return dbMigrateSchemaManually_();
 }
 
 function dbReadObjects_(tableName) {
