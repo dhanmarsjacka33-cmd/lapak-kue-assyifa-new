@@ -66,7 +66,7 @@ function financeExpensesCreate_(context, payload, request) {
     const outlet = mdFind_("Outlets", "outlet_id", outletId);
     const account = paidFrom === "OUTLET_WALLET" ?
       mdFind_("MoneyAccounts", "money_account_id", outlet.wallet_account_id) :
-      opEnsureMoneyAccount_("CENTRAL_CASH", "");
+      opEnsureMoneyAccount_(paidFrom, "");
     if (!account) throw appError_("DATABASE_NOT_CONFIGURED", "Akun uang untuk pengeluaran tidak ditemukan.");
     const balance = opAccountBalance_(account.money_account_id);
     if (balance < amount) throw appError_("BALANCE_EXCEEDED", "Saldo akun tidak mencukupi untuk pengeluaran ini.");
@@ -94,9 +94,11 @@ function financeSupplierPaymentsCreate_(context, payload, request) {
     const date = mdDate_(paidAt.slice(0, 10), "Tanggal pembayaran", mdToday_());
     const paidFrom = String(payload.paidFrom || "").toUpperCase();
     const method = String(payload.method || "").toUpperCase();
-    if (["OUTLET_WALLET", "CENTRAL_CASH"].indexOf(paidFrom) < 0) throw appError_("VALIDATION_ERROR", "Sumber pembayaran supplier tidak valid.");
+    if (["OUTLET_WALLET", "CENTRAL_CASH", "BANK"].indexOf(paidFrom) < 0) throw appError_("VALIDATION_ERROR", "Sumber pembayaran supplier tidak valid.");
     if (["CASH", "TRANSFER"].indexOf(method) < 0) throw appError_("VALIDATION_ERROR", "Metode pembayaran supplier tidak valid.");
     if (String(context.user.role) === "EMPLOYEE" && paidFrom !== "OUTLET_WALLET") throw appError_("FORBIDDEN", "Karyawan hanya dapat membayar supplier dari dompet lapak.");
+    if (paidFrom === "BANK" && method !== "TRANSFER") throw appError_("VALIDATION_ERROR", "Pembayaran dari rekening bank harus menggunakan transfer.");
+    if (paidFrom === "OUTLET_WALLET" && method !== "CASH") throw appError_("VALIDATION_ERROR", "Pembayaran dari dompet lapak harus berupa uang tunai.");
     const day = opEnsureOutletDay_(context, outletId, date);
     const supplier = mdFind_("Suppliers", "supplier_id", supplierId);
     if (!supplier || !isTrue_(supplier.is_active)) throw appError_("VALIDATION_ERROR", "Supplier tidak aktif atau tidak ditemukan.");
@@ -257,4 +259,50 @@ function financeDashboardSummary_(context, payload) {
   const pendingReports = String(context.user.role) === "ADMIN" ? opReadCommitted_("DailyReports").filter(function (row) { return row.status === "SUBMITTED"; }).length : 0;
   const myEarnings = String(context.user.role) === "EMPLOYEE" ? payrollEmployeeBalance_(context.user.employee_id) : null;
   return { businessDate: date, outlets: results, pendingReports: pendingReports, myEarningsBalance: myEarnings };
+}
+
+
+function financeProfitForOutletPeriod_(outletId, fromDate, toDate) {
+  const dayMap = {};
+  dbReadObjects_("OutletDays").forEach(function (day) { dayMap[String(day.outlet_day_id)] = day; });
+  const dayIds = {};
+  Object.keys(dayMap).forEach(function (id) {
+    const day = dayMap[id];
+    if (String(day.outlet_id) === String(outletId) && dateOnly_(day.business_date) >= fromDate && dateOnly_(day.business_date) <= toDate && day.status === "CLOSED") dayIds[id] = true;
+  });
+  const approvedSales = dbReadObjects_("DailySales").filter(function (row) { return dayIds[String(row.outlet_day_id)] && row.status === "APPROVED"; });
+  const salesIds = {};
+  approvedSales.forEach(function (row) { salesIds[String(row.daily_sales_id)] = true; });
+  const revenue = approvedSales.reduce(function (sum, row) { return sum + Number(row.gross_sales_amount || 0); }, 0);
+  const receipts = dbReadObjects_("StockReceipts").filter(function (row) { return dayIds[String(row.outlet_day_id)] && String(row.outlet_id) === String(outletId); });
+  const buyPutusCost = receipts.filter(function (row) { return row.procurement_type_snapshot === "BUY_PUTUS"; }).reduce(function (sum, row) {
+    return sum + Number(row.qty_received || 0) * Number(row.capital_unit_cost_snapshot || 0);
+  }, 0);
+  const receiptMap = {};
+  receipts.forEach(function (row) { receiptMap[String(row.receipt_id)] = row; });
+  const lines = dbReadObjects_("DailySalesLines").filter(function (row) { return salesIds[String(row.daily_sales_id)]; });
+  const lineIds = {};
+  lines.forEach(function (row) { lineIds[String(row.sales_line_id)] = true; });
+  const allocations = dbReadObjects_("SalesSourceAllocations").filter(function (row) {
+    return lineIds[String(row.sales_line_id)] && receiptMap[String(row.receipt_id)];
+  });
+  const supplierRights = allocations.filter(function (row) { return row.procurement_type_snapshot === "TITIP_JUAL"; }).reduce(function (sum, row) {
+    return sum + Number(row.supplier_right_amount || 0);
+  }, 0);
+  const receiptIds = {};
+  receipts.forEach(function (row) { receiptIds[String(row.receipt_id)] = row; });
+  const movements = opReadCommitted_("StockMovements").filter(function (row) { return receiptIds[String(row.receipt_id)] && dayIds[String(row.outlet_day_id)]; });
+  const buyPutusLeftoverLoss = movements.filter(function (row) { return row.movement_type === "EXPIRED_LOSS" && receiptIds[String(row.receipt_id)].procurement_type_snapshot === "BUY_PUTUS"; }).reduce(function (sum, row) {
+    const receipt = receiptIds[String(row.receipt_id)];
+    return sum + Math.abs(Number(row.qty_delta || 0)) * Number(receipt.capital_unit_cost_snapshot || 0);
+  }, 0);
+  const outletDamageUnits = movements.filter(function (row) { return row.movement_type === "DAMAGED" && row.responsible_party === "OUTLET"; }).reduce(function (sum, row) { return sum + Math.abs(Number(row.qty_delta || 0)); }, 0);
+  const expenses = dbReadObjects_("Expenses").filter(function (row) { return dayIds[String(row.outlet_day_id)]; }).reduce(function (sum, row) { return sum + Number(row.amount || 0); }, 0);
+  return {
+    revenue: revenue, buyPutusCapitalCost: buyPutusCost,
+    buyPutusLeftoverLossIncluded: buyPutusLeftoverLoss,
+    supplierRights: supplierRights, operationalExpenses: expenses,
+    outletDamageUnitsForAdminReview: outletDamageUnits,
+    operatingProfit: revenue - buyPutusCost - supplierRights - expenses
+  };
 }
