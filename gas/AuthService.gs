@@ -90,6 +90,27 @@ function authLogin_(payload, requestId) {
   }
 }
 
+function authRevokeExpiredSessionBestEffort_(sessionId) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(0)) return false;
+  try {
+    const fresh = dbFindFreshOne_("UserSessions", function (row) {
+      return String(row.session_id) === String(sessionId);
+    });
+    if (!fresh || fresh.revoked_at) return false;
+    const expiry = new Date(fresh.expires_at);
+    if (!isNaN(expiry.getTime()) && expiry.getTime() <= serverNow_().getTime()) {
+      return dbUpdateByKey_("UserSessions", "session_id", sessionId, { revoked_at: serverTimeIso_() });
+    }
+    return false;
+  } catch (error) {
+    console.error("Expired-session cleanup failed", error);
+    return false;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function activeSession_(token) {
   if (typeof token !== "string" || token.length < 40 || token.length > 160) throw appError_("UNAUTHENTICATED", "Silakan login kembali.");
   const tokenHash = sha256Hex_(token);
@@ -99,7 +120,7 @@ function activeSession_(token) {
   if (!session) throw appError_("UNAUTHENTICATED", "Sesi tidak valid. Silakan login kembali.");
   const expiry = new Date(session.expires_at);
   if (isNaN(expiry.getTime()) || expiry.getTime() <= serverNow_().getTime()) {
-    dbUpdateByKey_("UserSessions", "session_id", session.session_id, { revoked_at: serverTimeIso_() });
+    authRevokeExpiredSessionBestEffort_(session.session_id);
     throw appError_("SESSION_EXPIRED", "Sesi sudah berakhir. Silakan login kembali.");
   }
   const user = dbFindOne_("Users", function (row) { return String(row.user_id) === String(session.user_id); });
@@ -113,12 +134,11 @@ function authMe_(context) {
   const lock = LockService.getScriptLock();
   if (lock.tryLock(0)) {
     try {
+      authAssertSessionActive_(context);
       const session = dbFindFreshOne_("UserSessions", function (row) {
         return String(row.session_id) === String(context.session.session_id);
       });
-      if (session && !session.revoked_at) {
-        dbUpdateByKey_("UserSessions", "session_id", session.session_id, { last_seen_at: serverTimeIso_() });
-      }
+      if (session) dbUpdateByKey_("UserSessions", "session_id", session.session_id, { last_seen_at: serverTimeIso_() });
     } catch (error) {
       console.error("Session activity timestamp update failed", error);
     } finally {
