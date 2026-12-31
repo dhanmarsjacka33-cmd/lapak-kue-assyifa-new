@@ -338,6 +338,45 @@ test('a PREPARED request is never executed twice automatically', () => {
   );
 });
 
+
+test('Admin recovery endpoint lists uncertain records read-only and denies employees', () => {
+  const rows = [
+    { request_id: 'request-old', action: 'sales.draft.save', user_id: 'user-1', status: 'PREPARED', created_at: '2026-12-31T11:00:00+07:00' },
+    { request_id: 'request-new', action: 'stock.receive', user_id: 'user-2', status: 'FAILED_RECOVERY', created_at: '2026-12-31T11:05:00+07:00' },
+    { request_id: 'request-ok', action: 'expense.create', user_id: 'user-1', status: 'COMMITTED', created_at: '2026-12-31T11:08:00+07:00' },
+    { request_id: 'request-invalid', action: 'expense.create', user_id: 'user-1', status: 'FAILED_VALIDATION', created_at: '2026-12-31T11:09:00+07:00' }
+  ];
+  const before = JSON.stringify(rows);
+  const context = {
+    user: { role: 'ADMIN' },
+    serverNow_: () => new Date('2026-12-31T12:10:00+07:00'),
+    dbReadObjects_: (table) => table === 'RequestIdempotency' ? rows : [
+      { user_id: 'user-1', display_name: 'Admin', login_identifier: 'admin' },
+      { user_id: 'user-2', display_name: 'Karyawan', login_identifier: 'staff' }
+    ],
+    requireRole_: (ctx, roles) => {
+      if (roles.indexOf(ctx.user.role) < 0) throw Object.assign(new Error('Forbidden'), { appCode: 'FORBIDDEN' });
+    },
+    appError_: (code, message) => Object.assign(new Error(message), { appCode: code })
+  };
+  vm.runInNewContext(readSource('gas/OperationStatusService.gs'), context);
+  const result = context.operationRecoveryList_(context, { limit: 1 });
+  const json = JSON.parse(JSON.stringify(result));
+
+  assert.equal(json.totalCount, 2);
+  assert.equal(json.items.length, 1);
+  assert.equal(json.items[0].requestId, 'request-new');
+  assert.equal(json.items[0].classification, 'PARTIAL_WRITE_UNCERTAIN');
+  assert.equal(json.items[0].userName, 'Karyawan');
+  assert.equal(json.hasMore, true);
+  assert.equal(json.automaticResolution, false);
+  assert.equal(JSON.stringify(rows), before, 'recovery listing must not change transaction records');
+
+  const employeeContext = Object.assign({}, context, { user: { role: 'EMPLOYEE' } });
+  assert.throws(() => context.operationRecoveryList_(employeeContext, {}), (error) => error.appCode === 'FORBIDDEN');
+  assert.throws(() => context.operationRecoveryList_(context, { limit: 0 }), (error) => error.appCode === 'VALIDATION_ERROR');
+});
+
 test('origin allowlist refuses an empty or insecure configuration', () => {
   const source = readSource('gas/Config.gs');
   function loadOrigins(raw) {
