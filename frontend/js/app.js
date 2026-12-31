@@ -509,6 +509,31 @@
       '</div>' + (includeDate ? '<div class="field"><label>Tanggal operasional</label><input type="date" name="businessDate" value="' + escapeHtml(state.businessDate) + '" required></div>' : '') + '</div>';
   }
 
+  function syncClosingSourceRow(row) {
+    if (!row) return;
+    const remainingInput = row.querySelector('[name^="remaining-"]');
+    const returnedInput = row.querySelector('[name^="returned-"]');
+    const soldInput = row.querySelector('[name^="sold-"]');
+    const dispositionInput = row.querySelector('[name^="disposition-"]');
+    if (!remainingInput || !returnedInput || !soldInput) return;
+
+    const hasRemaining = String(remainingInput.value || "").trim() !== "";
+    const remaining = hasRemaining ? Number(remainingInput.value) : 0;
+    const available = Number(remainingInput.max || 0);
+    const disposition = dispositionInput ? String(dispositionInput.value || "").toUpperCase() : "";
+    const disableReturn = row.dataset.procurementType === "BUY_PUTUS" ||
+      !hasRemaining || remaining <= 0 || disposition === "CARRY_NEXT_DAY";
+
+    returnedInput.max = String(Math.max(0, remaining));
+    if (disableReturn) {
+      returnedInput.value = "0";
+    } else if (Number(returnedInput.value || 0) > remaining) {
+      returnedInput.value = String(remaining);
+    }
+    returnedInput.disabled = disableReturn;
+    soldInput.value = String(Math.max(0, available - (hasRemaining ? remaining : 0)));
+  }
+
   function setModuleStatus(message, type) {
     const nodes = document.querySelectorAll(".operation-status");
     nodes.forEach((node) => {
@@ -1019,7 +1044,7 @@
         let disposition = item.procurementType === "BUY_PUTUS" ? '<div class="callout">Sisa Beli Putus otomatis dicatat sebagai kerugian usaha.</div>' :
           (policy === "EXPIRE_AT_CLOSE" ? '<input type="hidden" name="disposition-' + id + '" value="RETURN_TO_SUPPLIER"><div class="callout">Sisa wajib dikembalikan kepada supplier.</div>' :
             '<div class="field"><label>Keputusan sisa</label><select name="disposition-' + id + '"><option value="CARRY_NEXT_DAY">Bawa ke hari berikutnya</option><option value="RETURN_TO_SUPPLIER">Kembalikan ke supplier</option></select></div>');
-        return '<div class="source-card" data-source-id="' + id + '">' +
+        return '<div class="source-card" data-source-id="' + id + '" data-procurement-type="' + escapeHtml(item.procurementType) + '">' +
           '<div class="source-head"><div><strong>' + escapeHtml(item.productName) + '</strong><small>' + escapeHtml(item.supplierName) + ' · ' + escapeHtml(item.procurementType === "BUY_PUTUS" ? "Beli Putus" : "Titip Jual") + '</small></div><span class="status-chip">Tersedia ' + item.quantityAvailable + '</span></div>' +
           '<div class="source-inputs"><div class="field"><label>Sisa fisik</label><input class="quantity-input" name="remaining-' + id + '" type="number" min="0" max="' + item.quantityAvailable + '" step="1" required></div>' +
           '<div class="field"><label>Retur aktual</label><input class="quantity-input" name="returned-' + id + '" type="number" min="0" max="' + item.quantityAvailable + '" step="1" value="0" ' + (item.procurementType === "BUY_PUTUS" ? "disabled" : "") + '></div>' +
@@ -1080,12 +1105,20 @@
       } catch (error) { renderError(error.message); }
     });
 
-    $("#closingSources").addEventListener("input", (event) => {
+    const closingSources = $("#closingSources");
+    closingSources.querySelectorAll("[data-source-id]").forEach(syncClosingSourceRow);
+    closingSources.addEventListener("input", (event) => {
       const row = event.target.closest("[data-source-id]");
-      if (!row || !event.target.name || !event.target.name.startsWith("remaining-")) return;
-      const available = Number(row.querySelector('[name^="remaining-"]').max || 0);
-      const remaining = Number(row.querySelector('[name^="remaining-"]').value || 0);
-      row.querySelector('[name^="sold-"]').value = Math.max(0, available - remaining);
+      if (!row) return;
+      if (event.target.name && (event.target.name.startsWith("remaining-") || event.target.name.startsWith("returned-"))) {
+        syncClosingSourceRow(row);
+      }
+    });
+    closingSources.addEventListener("change", (event) => {
+      const row = event.target.closest("[data-source-id]");
+      if (row && event.target.name && event.target.name.startsWith("disposition-")) {
+        syncClosingSourceRow(row);
+      }
     });
     $("#closingForm").addEventListener("submit", async (event) => {
       event.preventDefault();
