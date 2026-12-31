@@ -65,6 +65,14 @@ test('GAS schema and API router are generated/present and schema matches JSON co
   assert.ok(router.includes('FEATURE_NOT_READY'));
 });
 
+test('GitHub Pages deploy workflow must pass foundation checks before publishing', () => {
+  const workflow = fs.readFileSync(path.join(root, '.github/workflows/pages.yml'), 'utf8');
+  assert.ok(workflow.includes('node-version: 20'));
+  const checkStep = workflow.indexOf('run: npm run check');
+  const uploadStep = workflow.indexOf('Upload frontend only');
+  assert.ok(checkStep >= 0 && uploadStep > checkStep, 'CI must complete before the Pages artifact is uploaded');
+});
+
 test('Apps Script manifest uses only required spreadsheet scope and V8 runtime', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'gas/appsscript.json'), 'utf8'));
   assert.equal(manifest.timeZone, 'Asia/Jakarta');
