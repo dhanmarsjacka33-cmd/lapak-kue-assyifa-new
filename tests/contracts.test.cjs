@@ -9,11 +9,11 @@ const contract = require('../contracts/api-contract-v1.json');
 
 const tableMap = new Map(schema.tables.map((table) => [table.name, table]));
 
-test('database schema retains the 32 logical tables and 300 columns', () => {
+test('database schema retains the 35 logical tables and 336 columns', () => {
   assert.equal(schema.tables.length, 35);
   const columns = schema.tables.reduce((sum, table) => sum + table.columns.length, 0);
   assert.equal(columns, 336);
-  assert.equal(tableMap.size, 32, 'table names must be unique');
+  assert.equal(tableMap.size, 35, 'table names must be unique');
 });
 
 test('all sheets have unique column names and known key tables', () => {
@@ -35,9 +35,9 @@ test('all sheets have unique column names and known key tables', () => {
   }
 });
 
-test('API contract has 46 unique actions and reserved order phase stays separate', () => {
-  assert.equal(contract.actions.length, 47);
-  assert.equal(new Set(contract.actions.map((action) => action.action)).size, 47);
+test('API contract has 49 unique actions and reserved order phase stays separate', () => {
+  assert.equal(contract.actions.length, 49);
+  assert.equal(new Set(contract.actions.map((action) => action.action)).size, 49);
   assert.ok(contract.reservedPhaseTwoActions.some((action) => action.action === 'orders.create'));
 });
 
@@ -124,4 +124,19 @@ test('operations service implements routed attendance, stock, sales and report a
   }
   assert.ok(service.includes('STOCK_ALLOCATION_REQUIRED'));
   assert.ok(service.includes('DISPOSITION_PROPOSED'));
+});
+
+test('finance and payroll services are present and routed', () => {
+  const router = fs.readFileSync(path.join(root, 'gas/ApiRouter.gs'), 'utf8');
+  const finance = fs.readFileSync(path.join(root, 'gas/FinanceService.gs'), 'utf8');
+  const payroll = fs.readFileSync(path.join(root, 'gas/PayrollService.gs'), 'utf8');
+  for (const action of ['expenseCategories.list', 'expenseCategories.save', 'expenses.create', 'supplierPayments.create', 'cash.movement.create', 'cash.summary.get', 'cashAdvance.request', 'cashAdvance.review', 'cashAdvance.decide', 'cashAdvance.disburse', 'earnings.mine', 'earnings.adjust', 'earnings.withdrawal.request', 'earnings.withdrawal.pay', 'dashboard.summary.get']) {
+    assert.ok(router.includes('action === "' + action + '"'), 'API route missing: ' + action);
+  }
+  for (const fn of ['financeExpenseCategoriesList_', 'financeExpenseCategoriesSave_', 'financeExpensesCreate_', 'financeSupplierPaymentsCreate_', 'financeCashMovementCreate_', 'financeCashSummaryGet_', 'financeDashboardSummary_']) {
+    assert.ok(finance.includes('function ' + fn), 'Finance handler missing: ' + fn);
+  }
+  for (const fn of ['payrollCashAdvanceRequest_', 'payrollCashAdvanceReview_', 'payrollCashAdvanceDecide_', 'payrollCashAdvanceDisburse_', 'payrollEarningsMine_', 'payrollEarningsAdjust_', 'payrollWithdrawalRequest_', 'payrollWithdrawalPay_']) {
+    assert.ok(payroll.includes('function ' + fn), 'Payroll handler missing: ' + fn);
+  }
 });
