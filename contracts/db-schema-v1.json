@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "source": "Blueprint_Database_Lapak_Kue_Pagi_v1.xlsx",
   "tables": [
     {
@@ -352,6 +352,12 @@
           "type": "INTEGER",
           "required": false,
           "definition": "Urutan di UI."
+        },
+        {
+          "name": "category",
+          "type": "TEXT",
+          "required": false,
+          "definition": "Kategori produk untuk filter katalog dan analisis."
         }
       ]
     },
@@ -541,6 +547,30 @@
           "type": "TEXT",
           "required": true,
           "definition": "Kunci unik outlet_id + business_date."
+        },
+        {
+          "name": "cash_expected_amount",
+          "type": "INTEGER",
+          "required": false,
+          "definition": "Saldo tunai seharusnya saat tutup lapak berdasarkan ledger dan penjualan tunai hari tersebut."
+        },
+        {
+          "name": "cash_actual_amount",
+          "type": "INTEGER",
+          "required": false,
+          "definition": "Hasil hitung fisik dompet oleh karyawan."
+        },
+        {
+          "name": "cash_difference_amount",
+          "type": "INTEGER",
+          "required": false,
+          "definition": "Selisih uang fisik aktual dikurangi seharusnya."
+        },
+        {
+          "name": "cash_difference_note",
+          "type": "TEXT",
+          "required": false,
+          "definition": "Alasan selisih kas yang dicatat karyawan."
         }
       ]
     },
@@ -636,6 +666,30 @@
           "type": "TEXT",
           "required": true,
           "definition": "UUID operasi dari frontend; dipakai menghubungkan seluruh baris yang ditulis oleh satu operasi dan mencegah duplikasi saat retry."
+        },
+        {
+          "name": "qty_planned",
+          "type": "INTEGER",
+          "required": false,
+          "definition": "Jumlah yang direncanakan sebelum penerimaan aktual."
+        },
+        {
+          "name": "qty_damaged_before_acceptance",
+          "type": "INTEGER",
+          "required": false,
+          "definition": "Jumlah rusak sebelum diterima, tanggung jawab supplier."
+        },
+        {
+          "name": "qty_rejected",
+          "type": "INTEGER",
+          "required": false,
+          "definition": "Jumlah ditolak sebelum diterima."
+        },
+        {
+          "name": "discrepancy_reason",
+          "type": "TEXT",
+          "required": false,
+          "definition": "Alasan selisih jumlah rencana dengan penerimaan aktual."
         }
       ]
     },
@@ -1670,6 +1724,30 @@
           "type": "TEXT",
           "required": true,
           "definition": "UUID operasi dari frontend; dipakai menghubungkan seluruh baris yang ditulis oleh satu operasi dan mencegah duplikasi saat retry."
+        },
+        {
+          "name": "supplier_production_status",
+          "type": "TEXT",
+          "required": false,
+          "definition": "Status apakah supplier sudah mulai/membuat pesanan."
+        },
+        {
+          "name": "cancellation_reason",
+          "type": "TEXT",
+          "required": false,
+          "definition": "Alasan pembatalan yang dicatat."
+        },
+        {
+          "name": "cancelled_at",
+          "type": "DATETIME",
+          "required": false,
+          "definition": "Waktu pembatalan setelah syaratnya terpenuhi."
+        },
+        {
+          "name": "total_amount",
+          "type": "INTEGER",
+          "required": false,
+          "definition": "Total nilai pesanan berdasarkan snapshot harga produk."
         }
       ]
     },
@@ -2190,6 +2268,177 @@
           "type": "TEXT",
           "required": true,
           "definition": "ID operasi idempoten."
+        }
+      ]
+    },
+    {
+      "name": "StockPlans",
+      "columns": [
+        {
+          "name": "stock_plan_id",
+          "type": "ID",
+          "required": true,
+          "definition": "ID persiapan stok."
+        },
+        {
+          "name": "outlet_id",
+          "type": "ID",
+          "required": true,
+          "definition": "Lapak tujuan."
+        },
+        {
+          "name": "business_date",
+          "type": "DATE",
+          "required": true,
+          "definition": "Tanggal operasional."
+        },
+        {
+          "name": "status",
+          "type": "ENUM",
+          "required": true,
+          "definition": "DRAFT atau LOCKED."
+        },
+        {
+          "name": "created_by",
+          "type": "ID",
+          "required": true,
+          "definition": "Pembuat daftar persiapan."
+        },
+        {
+          "name": "created_at",
+          "type": "DATETIME",
+          "required": true,
+          "definition": "Waktu pembuatan."
+        },
+        {
+          "name": "request_id",
+          "type": "TEXT",
+          "required": true,
+          "definition": "ID permintaan idempoten."
+        }
+      ]
+    },
+    {
+      "name": "StockPlanLines",
+      "columns": [
+        {
+          "name": "plan_line_id",
+          "type": "ID",
+          "required": true,
+          "definition": "ID baris rencana stok."
+        },
+        {
+          "name": "stock_plan_id",
+          "type": "ID",
+          "required": true,
+          "definition": "FK StockPlans."
+        },
+        {
+          "name": "product_id",
+          "type": "ID",
+          "required": true,
+          "definition": "Produk master."
+        },
+        {
+          "name": "supplier_id",
+          "type": "ID",
+          "required": false,
+          "definition": "Supplier atau pemasok asal."
+        },
+        {
+          "name": "terms_id",
+          "type": "ID",
+          "required": true,
+          "definition": "Kesepakatan produk-supplier."
+        },
+        {
+          "name": "qty_planned",
+          "type": "INTEGER",
+          "required": true,
+          "definition": "Jumlah rencana."
+        },
+        {
+          "name": "notes",
+          "type": "TEXT",
+          "required": false,
+          "definition": "Catatan persiapan."
+        },
+        {
+          "name": "request_id",
+          "type": "TEXT",
+          "required": true,
+          "definition": "ID permintaan idempoten."
+        }
+      ]
+    },
+    {
+      "name": "CustomerOrderPayments",
+      "columns": [
+        {
+          "name": "payment_id",
+          "type": "ID",
+          "required": true,
+          "definition": "ID pembayaran pesanan."
+        },
+        {
+          "name": "order_id",
+          "type": "ID",
+          "required": true,
+          "definition": "FK CustomerOrders."
+        },
+        {
+          "name": "payment_type",
+          "type": "ENUM",
+          "required": true,
+          "definition": "DP, SETTLEMENT, REFUND, ADJUSTMENT."
+        },
+        {
+          "name": "channel",
+          "type": "ENUM",
+          "required": true,
+          "definition": "CASH, QRIS_TF, TRANSFER."
+        },
+        {
+          "name": "amount_signed",
+          "type": "INTEGER",
+          "required": true,
+          "definition": "Nominal; refund bernilai negatif."
+        },
+        {
+          "name": "received_into_account_id",
+          "type": "ID",
+          "required": false,
+          "definition": "Akun uang penerima."
+        },
+        {
+          "name": "money_entry_id",
+          "type": "ID",
+          "required": false,
+          "definition": "FK MoneyLedger."
+        },
+        {
+          "name": "paid_at",
+          "type": "DATETIME",
+          "required": true,
+          "definition": "Waktu pembayaran."
+        },
+        {
+          "name": "note",
+          "type": "TEXT",
+          "required": false,
+          "definition": "Catatan."
+        },
+        {
+          "name": "recorded_by",
+          "type": "ID",
+          "required": true,
+          "definition": "Pengguna pencatat."
+        },
+        {
+          "name": "request_id",
+          "type": "TEXT",
+          "required": true,
+          "definition": "ID idempoten."
         }
       ]
     }
