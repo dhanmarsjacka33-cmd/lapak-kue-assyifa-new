@@ -100,10 +100,10 @@ function masterOutletsSave_(context, payload, request) {
     if (existing) {
       const nextCode = code || String(existing.outlet_code);
       const active = payload.active === undefined ? isTrue_(existing.is_active) : payload.active !== false;
-      dbUpdateByKey_("Outlets", "outlet_id", outletId, { outlet_name: name, outlet_code: nextCode, address: address, is_active: active });
+      dbUpdateRequired_("Outlets", "outlet_id", outletId, { outlet_name: name, outlet_code: nextCode, address: address, is_active: active });
       saved = { outletId: outletId, outletCode: nextCode, outletName: name, address: address, active: active };
       const account = mdFind_("MoneyAccounts", "money_account_id", existing.wallet_account_id);
-      if (account) dbUpdateByKey_("MoneyAccounts", "money_account_id", account.money_account_id, { account_name: "Dompet Lapak - " + name });
+      if (account) dbUpdateRequired_("MoneyAccounts", "money_account_id", account.money_account_id, { account_name: "Dompet Lapak - " + name });
     } else {
       const id = dbNewId_();
       const accountId = dbNewId_();
@@ -202,7 +202,7 @@ function masterEmployeesSave_(context, payload, request) {
     const before = existing;
     const nextStatus = active ? "ACTIVE" : "INACTIVE";
     if (existing) {
-      dbUpdateByKey_("Employees", "employee_id", id, {
+      dbUpdateRequired_("Employees", "employee_id", id, {
         full_name: name, phone: phone, notes: notes, employment_status: nextStatus,
         start_date: startDate, end_date: active ? "" : mdToday_()
       });
@@ -222,11 +222,11 @@ function masterEmployeesSave_(context, payload, request) {
         patch.password_hash = newCredentials.hash;
         patch.password_salt = newCredentials.salt;
       }
-      dbUpdateByKey_("Users", "user_id", employeeUser.user_id, patch);
+      dbUpdateRequired_("Users", "user_id", employeeUser.user_id, patch);
       if (!active || initialPassword) {
         const now = serverTimeIso_();
         dbReadObjects_("UserSessions").filter(function (row) { return String(row.user_id) === String(employeeUser.user_id) && !row.revoked_at; }).forEach(function (row) {
-          dbUpdateByKey_("UserSessions", "session_id", row.session_id, { revoked_at: now });
+          dbUpdateRequired_("UserSessions", "session_id", row.session_id, { revoked_at: now });
         });
       }
     } else {
@@ -245,7 +245,7 @@ function masterEmployeesSave_(context, payload, request) {
     });
     currentAccess.forEach(function (row) {
       if (outletIds.indexOf(String(row.outlet_id)) < 0 || !active) {
-        dbUpdateByKey_("EmployeeOutletAccess", "access_id", row.access_id, {
+        dbUpdateRequired_("EmployeeOutletAccess", "access_id", row.access_id, {
           is_active: false, valid_to: mdPreviousDate_(mdToday_())
         });
       }
@@ -273,7 +273,7 @@ function masterEmployeesSave_(context, payload, request) {
         if (!oldRate || Number(oldRate.full_day_rate) !== fullDay || Number(oldRate.half_day_rate) !== halfDay) {
           if (oldRate) {
             const to = mdPreviousDate_(validFrom);
-            dbUpdateByKey_("EmployeeCompensationTerms", "compensation_id", oldRate.compensation_id, { valid_to: to });
+            dbUpdateRequired_("EmployeeCompensationTerms", "compensation_id", oldRate.compensation_id, { valid_to: to });
           }
           dbAppendObjects_("EmployeeCompensationTerms", [{
             compensation_id: dbNewId_(), employee_id: id, outlet_id: outletId,
@@ -298,16 +298,16 @@ function masterEmployeesDisable_(context, payload, request) {
     const employee = mdFind_("Employees", "employee_id", employeeId);
     if (!employee) throw appError_("NOT_FOUND", "Karyawan tidak ditemukan.");
     const now = serverTimeIso_();
-    dbUpdateByKey_("Employees", "employee_id", employeeId, { employment_status: "INACTIVE", end_date: mdToday_(), notes: [employee.notes, "Nonaktif: " + reason].filter(Boolean).join("\n") });
+    dbUpdateRequired_("Employees", "employee_id", employeeId, { employment_status: "INACTIVE", end_date: mdToday_(), notes: [employee.notes, "Nonaktif: " + reason].filter(Boolean).join("\n") });
     const user = dbFindOne_("Users", function (row) { return String(row.employee_id) === employeeId; });
     if (user) {
-      dbUpdateByKey_("Users", "user_id", user.user_id, { is_active: false });
+      dbUpdateRequired_("Users", "user_id", user.user_id, { is_active: false });
       dbReadObjects_("UserSessions").filter(function (row) { return String(row.user_id) === String(user.user_id) && !row.revoked_at; }).forEach(function (row) {
-        dbUpdateByKey_("UserSessions", "session_id", row.session_id, { revoked_at: now });
+        dbUpdateRequired_("UserSessions", "session_id", row.session_id, { revoked_at: now });
       });
     }
     dbReadObjects_("EmployeeOutletAccess").filter(function (row) { return String(row.employee_id) === employeeId && isTrue_(row.is_active); }).forEach(function (row) {
-      dbUpdateByKey_("EmployeeOutletAccess", "access_id", row.access_id, { is_active: false, valid_to: mdToday_() });
+      dbUpdateRequired_("EmployeeOutletAccess", "access_id", row.access_id, { is_active: false, valid_to: mdToday_() });
     });
     mdAudit_(context.user, "employee.disabled", "Employees", employeeId, employee, { reason: reason }, requestId);
     return { employeeId: employeeId, status: "INACTIVE" };
@@ -338,7 +338,7 @@ function masterProductsSave_(context, payload, request) {
     const code = existing ? String(existing.product_code) : mdNextCode_("Products", "product_code", "PRD");
     const active = payload.active === undefined ? true : payload.active !== false;
     if (existing) {
-      dbUpdateByKey_("Products", "product_id", id, { product_name: name, category: category, unit_label: unit, default_selling_price: price, is_active: active });
+      dbUpdateRequired_("Products", "product_id", id, { product_name: name, category: category, unit_label: unit, default_selling_price: price, is_active: active });
     } else {
       dbAppendObjects_("Products", [{
         product_id: id, product_code: code, product_name: name, category: category,
@@ -359,7 +359,7 @@ function masterProductsArchive_(context, payload, request) {
     const reason = mdText_(payload.reason, "Alasan arsip", 500, true);
     const product = mdFind_("Products", "product_id", id);
     if (!product) throw appError_("NOT_FOUND", "Produk tidak ditemukan.");
-    dbUpdateByKey_("Products", "product_id", id, { is_active: false });
+    dbUpdateRequired_("Products", "product_id", id, { is_active: false });
     mdAudit_(context.user, "product.archived", "Products", id, product, { reason: reason }, requestId);
     return { productId: id, active: false };
   });
@@ -387,7 +387,7 @@ function masterSuppliersSave_(context, payload, request) {
     mdEnsureUnique_("Suppliers", "supplier_name", name, "supplier_id", supplierId);
     const id = existing ? supplierId : dbNewId_();
     const active = payload.active === undefined ? true : payload.active !== false;
-    if (existing) dbUpdateByKey_("Suppliers", "supplier_id", id, { supplier_name: name, phone: phone, address: address, supplier_type: supplierType, is_active: active });
+    if (existing) dbUpdateRequired_("Suppliers", "supplier_id", id, { supplier_name: name, phone: phone, address: address, supplier_type: supplierType, is_active: active });
     else dbAppendObjects_("Suppliers", [{ supplier_id: id, supplier_name: name, phone: phone, address: address, supplier_type: supplierType, is_active: active }]);
     const saved = { supplierId: id, name: name, phone: phone, address: address, supplierType: supplierType, active: active };
     mdAudit_(context.user, existing ? "supplier.updated" : "supplier.created", "Suppliers", id, existing, saved, requestId);
@@ -402,7 +402,7 @@ function masterSuppliersArchive_(context, payload, request) {
     const reason = mdText_(payload.reason, "Alasan arsip", 500, true);
     const supplier = mdFind_("Suppliers", "supplier_id", id);
     if (!supplier) throw appError_("NOT_FOUND", "Supplier tidak ditemukan.");
-    dbUpdateByKey_("Suppliers", "supplier_id", id, { is_active: false });
+    dbUpdateRequired_("Suppliers", "supplier_id", id, { is_active: false });
     mdAudit_(context.user, "supplier.archived", "Suppliers", id, supplier, { reason: reason }, requestId);
     return { supplierId: id, active: false };
   });
@@ -461,10 +461,10 @@ function masterAgreementsSave_(context, payload, request) {
         (!existing || String(row.terms_id) !== String(existing.terms_id));
     });
     otherActive.forEach(function (row) {
-      dbUpdateByKey_("ProductSupplierTerms", "terms_id", row.terms_id, { is_active: false, valid_to: mdPreviousDate_(validFrom) });
+      dbUpdateRequired_("ProductSupplierTerms", "terms_id", row.terms_id, { is_active: false, valid_to: mdPreviousDate_(validFrom) });
     });
     if (existing && isTrue_(existing.is_active)) {
-      dbUpdateByKey_("ProductSupplierTerms", "terms_id", existing.terms_id, { is_active: false, valid_to: mdPreviousDate_(validFrom) });
+      dbUpdateRequired_("ProductSupplierTerms", "terms_id", existing.terms_id, { is_active: false, valid_to: mdPreviousDate_(validFrom) });
     }
 
     const id = dbNewId_();
@@ -499,7 +499,7 @@ function masterAgreementsDeactivate_(context, payload, request) {
     const reason = mdText_(payload.reason, "Alasan", 500, true);
     const row = mdFind_("ProductSupplierTerms", "terms_id", id);
     if (!row) throw appError_("NOT_FOUND", "Kesepakatan tidak ditemukan.");
-    dbUpdateByKey_("ProductSupplierTerms", "terms_id", id, { is_active: false, valid_to: effectiveDate });
+    dbUpdateRequired_("ProductSupplierTerms", "terms_id", id, { is_active: false, valid_to: effectiveDate });
     mdAudit_(context.user, "agreement.deactivated", "ProductSupplierTerms", id, row, { effectiveDate: effectiveDate, reason: reason }, requestId);
     return { agreementId: id, active: false, effectiveTo: effectiveDate };
   });
