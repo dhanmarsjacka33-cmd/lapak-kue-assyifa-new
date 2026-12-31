@@ -528,6 +528,7 @@
       else if (view === "finance") await renderAdminFinance(root);
       else if (view === "staff") await renderAdminStaff(root);
       else if (view === "orders") renderOrdersPlaceholder(root);
+      else if (view === "recovery") await renderAdminRecovery(root);
       else root.innerHTML = '<div class="empty-state">Menu belum tersedia.</div>';
     } catch (error) {
       root.innerHTML = moduleHeader("Terjadi kendala", "Permintaan belum berhasil.") +
@@ -553,6 +554,77 @@
       root.innerHTML = moduleHeader("Terjadi kendala", "Permintaan belum berhasil.") +
         '<div class="callout">' + escapeHtml(error.message) + '</div>' + moduleMessageHtml();
     }
+  }
+
+  async function renderAdminRecovery(root) {
+    const limit = 50;
+    let offset = 0;
+    let items = [];
+    let hasMore = false;
+
+    root.innerHTML = moduleHeader("Recovery transaksi", "Daftar transaksi yang belum memiliki status akhir. Halaman ini hanya untuk pemeriksaan; tidak melakukan retry atau rollback otomatis.") +
+      '<div class="module-card recovery-card">' +
+      '<div class="module-actions"><button class="small-button" id="recoveryRefresh" type="button">Muat ulang</button></div>' +
+      '<p class="muted" id="recoverySummary">Memuat antrean recovery…</p>' +
+      '<div class="data-list" id="recoveryRows"><div class="empty-state">Memuat transaksi…</div></div>' +
+      '<div class="module-actions"><button class="small-button" id="recoveryMore" type="button" hidden>Muat 50 berikutnya</button></div>' +
+      '<p class="form-hint">Jangan mengulangi transaksi dengan ID baru sebelum Admin memeriksa status dan data asalnya.</p>' +
+      '</div>' + moduleMessageHtml();
+
+    const rowsHost = root.querySelector("#recoveryRows");
+    const summary = root.querySelector("#recoverySummary");
+    const moreButton = root.querySelector("#recoveryMore");
+    const refreshButton = root.querySelector("#recoveryRefresh");
+
+    function renderRows() {
+      if (!items.length) {
+        rowsHost.innerHTML = '<div class="empty-state">Tidak ada transaksi yang memerlukan pemeriksaan Admin.</div>';
+        return;
+      }
+      rowsHost.innerHTML = items.map((item) => {
+        const statusLabel = item.status === "PREPARED" ? "Belum selesai" : "Penulisan tidak pasti";
+        const ageLabel = Number.isFinite(Number(item.ageMinutes)) ? Number(item.ageMinutes) + " menit lalu" : "Waktu tidak diketahui";
+        return '<div class="data-row recovery-row">' +
+          '<div class="data-row-main"><strong>' + escapeHtml(item.action) + '</strong>' +
+          '<small>' + escapeHtml(item.userName || item.loginIdentifier || item.userId || "Pengguna tidak diketahui") +
+          ' · ' + escapeHtml(ageLabel) + '</small>' +
+          '<small>Request ID: <code>' + escapeHtml(item.requestId) + '</code></small></div>' +
+          '<div><strong>' + escapeHtml(statusLabel) + '</strong><small>' + escapeHtml(item.status) + '</small></div>' +
+          '</div>';
+      }).join("");
+    }
+
+    async function loadPage(reset) {
+      if (reset) {
+        offset = 0;
+        items = [];
+        hasMore = false;
+        rowsHost.innerHTML = '<div class="empty-state">Memuat transaksi…</div>';
+      }
+      const page = await apiCall("operations.recovery.list", { limit: limit, offset: offset });
+      items = items.concat(page.items || []);
+      offset = Number(page.nextOffset || 0);
+      hasMore = Boolean(page.hasMore);
+      summary.textContent = Number(page.totalCount || 0) +
+        " transaksi memerlukan pemeriksaan Admin · menampilkan " + items.length;
+      renderRows();
+      moreButton.hidden = !hasMore;
+      moreButton.disabled = false;
+    }
+
+    refreshButton.addEventListener("click", async () => {
+      refreshButton.disabled = true;
+      try { await loadPage(true); }
+      catch (error) { renderError(error.message); }
+      finally { refreshButton.disabled = false; }
+    });
+    moreButton.addEventListener("click", async () => {
+      moreButton.disabled = true;
+      try { await loadPage(false); }
+      catch (error) { renderError(error.message); moreButton.disabled = false; }
+    });
+
+    await loadPage(true);
   }
 
   async function renderAdminDashboard(root) {
