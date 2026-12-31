@@ -18,3 +18,44 @@ function operationStatusGet_(context, payload) {
     needsAdminReview: row.status === "FAILED_RECOVERY" || row.status === "PREPARED"
   };
 }
+
+function operationRecoveryList_(context, payload) {
+  requireRole_(context, ["ADMIN"]);
+  const requestedLimit = payload.limit === undefined || payload.limit === "" ? 50 : Number(payload.limit);
+  if (!Number.isSafeInteger(requestedLimit) || requestedLimit < 1) {
+    throw appError_("VALIDATION_ERROR", "Batas daftar recovery harus berupa bilangan bulat positif.");
+  }
+  const limit = Math.min(100, requestedLimit);
+  const unresolved = dbReadObjects_("RequestIdempotency").filter(function (row) {
+    return row.status === "PREPARED" || row.status === "FAILED_RECOVERY";
+  }).sort(function (a, b) {
+    return String(b.created_at || "").localeCompare(String(a.created_at || ""));
+  });
+  const users = dbReadObjects_("Users");
+  const now = serverNow_().getTime();
+  const items = unresolved.slice(0, limit).map(function (row) {
+    const user = users.filter(function (item) { return String(item.user_id) === String(row.user_id); })[0] || null;
+    const createdAt = String(row.created_at || "");
+    const createdMs = new Date(createdAt).getTime();
+    return {
+      requestId: String(row.request_id),
+      action: String(row.action),
+      status: String(row.status),
+      classification: row.status === "PREPARED" ? "IN_PROGRESS_OR_INTERRUPTED" : "PARTIAL_WRITE_UNCERTAIN",
+      userId: String(row.user_id || ""),
+      userName: user ? String(user.display_name || "") : "",
+      loginIdentifier: user ? String(user.login_identifier || "") : "",
+      createdAt: createdAt,
+      completedAt: String(row.completed_at || ""),
+      ageMinutes: Number.isFinite(createdMs) ? Math.max(0, Math.floor((now - createdMs) / 60000)) : null,
+      needsManualReview: true
+    };
+  });
+  return {
+    items: items,
+    totalCount: unresolved.length,
+    limit: limit,
+    hasMore: unresolved.length > items.length,
+    automaticResolution: false
+  };
+}
