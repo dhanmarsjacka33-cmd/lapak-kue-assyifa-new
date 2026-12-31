@@ -52,6 +52,7 @@ function routeRequest_(request) {
   if (action === "attendance.clockIn") return opAttendanceClockIn_(context, request.payload || {}, request);
   if (action === "attendance.clockOut") return opAttendanceClockOut_(context, request.payload || {}, request);
   if (action === "attendance.mine") return { attendances: opAttendanceMine_(context, request.payload || {}) };
+  if (action === "attendance.list") return { attendances: opAttendanceList_(context, request.payload || {}) };
   if (action === "stock.plan.get") return opStockPlanGet_(context, request.payload || {});
   if (action === "stock.plan.save") return opStockPlanSave_(context, request.payload || {}, request);
   if (action === "stock.receive") return opStockReceive_(context, request.payload || {}, request);
