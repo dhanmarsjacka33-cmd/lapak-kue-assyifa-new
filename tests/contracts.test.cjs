@@ -197,6 +197,8 @@ test('backend version and PWA shell cache version stay aligned', () => {
   const cacheVersion = serviceWorker.match(/const CACHE_NAME = "lapak-kue-assyifa-shell-v([^"]+)"/);
   assert.ok(cacheVersion, 'PWA shell cache must carry an explicit version');
   assert.equal(cacheVersion[1], backendConfig.APP_VERSION);
+  const index = fs.readFileSync(path.join(root, 'frontend/index.html'), 'utf8');
+  assert.ok(index.includes('Operasional v' + backendConfig.APP_VERSION), 'visible frontend version must match backend version');
 });
 
 test('service worker caches only explicit PWA shell assets and preserves unrelated origin caches', async () => {
