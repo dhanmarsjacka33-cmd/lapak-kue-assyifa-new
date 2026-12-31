@@ -319,7 +319,7 @@ test('service worker refreshes shell assets from network and falls back to its o
 
   networkOnline = false;
   const offlineResponse = await request(origin + '/lapak-kue-assyifa-new/js/app.js');
-  assert.equal(offlineResponse.version, 'cached-old');
+  assert.equal(offlineResponse.version, 'network-latest');
   assert.equal(networkCalls, 2);
 });
 
