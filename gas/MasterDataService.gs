@@ -227,9 +227,18 @@ function masterEmployeesSave_(context, payload, request) {
         const newCredentials = createPasswordHash_(initialPassword);
         patch.password_hash = newCredentials.hash;
         patch.password_salt = newCredentials.salt;
+
+        // Revoke old sessions before saving a new password so an interrupted reset
+        // cannot leave sessions authenticated with the previous password.
+        const now = serverTimeIso_();
+        dbReadObjects_("UserSessions").filter(function (row) { return String(row.user_id) === String(employeeUser.user_id) && !row.revoked_at; }).forEach(function (row) {
+          dbUpdateRequired_("UserSessions", "session_id", row.session_id, { revoked_at: now });
+        });
       }
       dbUpdateRequired_("Users", "user_id", employeeUser.user_id, patch);
-      if (!active || initialPassword) {
+      if (!active && !initialPassword) {
+        // Deactivation takes effect on the user row before session cleanup; activeSession_
+        // also rejects the now-inactive account if cleanup is interrupted.
         const now = serverTimeIso_();
         dbReadObjects_("UserSessions").filter(function (row) { return String(row.user_id) === String(employeeUser.user_id) && !row.revoked_at; }).forEach(function (row) {
           dbUpdateRequired_("UserSessions", "session_id", row.session_id, { revoked_at: now });
