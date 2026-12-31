@@ -3,7 +3,8 @@
  *
  * Safety model:
  * - Inspect every target sheet before the first write.
- * - Never reorder, rename, delete, or clear an existing column or row.
+ * - Never rename, delete, or clear a data-bearing sheet or existing row/column.
+ * - Reuse the default blank "Sheet1" only when it contains no cells.
  * - Append only a missing suffix of the declared column list.
  * - Refuse header gaps, reordered columns, unknown columns, and unheaded data.
  */
@@ -13,6 +14,9 @@ function dbSchemaInspection_() {
   const missingColumns = [];
   const headerProblems = [];
   let matchingSheets = 0;
+  const schemaVersionExpected = String(DB_SCHEMA.version || "1.0.0");
+  const schemaVersionRecorded = String(getProperty_("DB_SCHEMA_VERSION", ""));
+  const versionMismatch = schemaVersionRecorded !== schemaVersionExpected;
 
   DB_SCHEMA.tables.forEach(function (table) {
     const expected = table.columns.map(function (column) { return column.name; });
@@ -52,9 +56,10 @@ function dbSchemaInspection_() {
   });
 
   return {
-    ok: missingSheets.length === 0 && missingColumns.length === 0 && headerProblems.length === 0,
-    schemaVersionExpected: String(DB_SCHEMA.version || "1.0.0"),
-    schemaVersionRecorded: String(getProperty_("DB_SCHEMA_VERSION", "")),
+    ok: missingSheets.length === 0 && missingColumns.length === 0 && headerProblems.length === 0 && !versionMismatch,
+    schemaVersionExpected: schemaVersionExpected,
+    schemaVersionRecorded: schemaVersionRecorded,
+    versionMismatch: versionMismatch,
     spreadsheetUrl: ss.getUrl(),
     expectedTables: DB_SCHEMA.tables.length,
     expectedColumns: DB_SCHEMA.tables.reduce(function (sum, table) { return sum + table.columns.length; }, 0),
@@ -71,13 +76,22 @@ function dbMigrateSchemaManually_() {
   try {
     const ss = dbSpreadsheet_();
     const plans = [];
+    let emptyDefaultSheet = ss.getSheetByName("Sheet1");
+    if (emptyDefaultSheet && (emptyDefaultSheet.getLastRow() > 0 || emptyDefaultSheet.getLastColumn() > 0)) {
+      emptyDefaultSheet = null;
+    }
 
     // Preflight all sheets first. A known mismatch must not cause a partial migration.
     DB_SCHEMA.tables.forEach(function (table) {
       const expected = table.columns.map(function (column) { return column.name; });
       let sheet = ss.getSheetByName(table.name);
       if (!sheet) {
-        plans.push({ table: table, sheet: null, action: "CREATE", expected: expected });
+        if (emptyDefaultSheet) {
+          plans.push({ table: table, sheet: emptyDefaultSheet, action: "ADOPT_EMPTY_DEFAULT", expected: expected });
+          emptyDefaultSheet = null;
+        } else {
+          plans.push({ table: table, sheet: null, action: "CREATE", expected: expected });
+        }
         return;
       }
 
@@ -115,6 +129,16 @@ function dbMigrateSchemaManually_() {
       let sheet = plan.sheet;
       if (plan.action === "CREATE") {
         sheet = ss.insertSheet(plan.table.name);
+        sheet.getRange(1, 1, 1, plan.expected.length).setValues([plan.expected]);
+        sheet.setFrozenRows(1);
+        sheet.getRange(1, 1, 1, plan.expected.length).setFontWeight("bold").setBackground("#6b3f2a").setFontColor("#ffffff");
+        sheet.autoResizeColumns(1, Math.min(plan.expected.length, 20));
+        createdSheets.push(plan.table.name);
+        return;
+      }
+
+      if (plan.action === "ADOPT_EMPTY_DEFAULT") {
+        sheet.setName(plan.table.name);
         sheet.getRange(1, 1, 1, plan.expected.length).setValues([plan.expected]);
         sheet.setFrozenRows(1);
         sheet.getRange(1, 1, 1, plan.expected.length).setFontWeight("bold").setBackground("#6b3f2a").setFontColor("#ffffff");
