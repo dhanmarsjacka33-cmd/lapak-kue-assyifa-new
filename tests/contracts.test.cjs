@@ -56,6 +56,15 @@ test('GAS schema and API router are generated/present and schema matches JSON co
   assert.ok(router.includes('FEATURE_NOT_READY'));
 });
 
+test('Apps Script manifest uses only required spreadsheet scope and V8 runtime', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'gas/appsscript.json'), 'utf8'));
+  assert.equal(manifest.timeZone, 'Asia/Jakarta');
+  assert.equal(manifest.runtimeVersion, 'V8');
+  assert.deepEqual(manifest.oauthScopes, ['https://www.googleapis.com/auth/spreadsheets']);
+  assert.equal(manifest.webapp.executeAs, 'USER_DEPLOYING');
+  assert.equal(manifest.webapp.access, 'ANYONE_ANONYMOUS');
+});
+
 test('frontend never hardcodes a database ID or secrets', () => {
   const frontend = fs.readFileSync(path.join(root, 'frontend/js/config.js'), 'utf8');
   assert.ok(frontend.includes('https://script.google.com/macros/s/'));
