@@ -118,6 +118,8 @@ test('frontend mutation guard and persisted pending marker match the API contrac
   assert.ok(app.includes('PENDING_OPERATION_KEY_PREFIX'));
   assert.ok(app.includes('restorePendingOperation(state.user.userId)'));
   assert.ok(app.includes('PENDING_OPERATION_UNRESOLVED'));
+  assert.ok(app.includes('action !== "auth.login"'));
+  assert.ok(app.includes('action !== "auth.logout"'));
   assert.ok(app.includes('isSamePendingRetry'));
   assert.ok(app.includes('clearPendingOperation()'));
   assert.ok(app.includes('payload: null'));
