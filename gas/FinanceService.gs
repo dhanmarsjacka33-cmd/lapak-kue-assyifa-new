@@ -92,6 +92,7 @@ function financeSupplierPayablesList_(context, payload) {
     return String(row.outlet_id) === outletId;
   });
   return suppliers.filter(function (supplier) {
+    if (String(supplier.supplier_type) !== "EXTERNAL" || !isTrue_(supplier.is_active)) return false;
     const balance = ledger.filter(function (row) { return String(row.supplier_id) === String(supplier.supplier_id); })
       .reduce(function (sum, row) { return sum + Number(row.amount_signed || 0); }, 0);
     return balance > 0;
@@ -124,7 +125,7 @@ function financeSupplierPaymentsCreate_(context, payload, request) {
     if (paidFrom === "BANK" && method !== "TRANSFER") throw appError_("VALIDATION_ERROR", "Pembayaran dari rekening bank harus menggunakan transfer.");
     if (paidFrom === "OUTLET_WALLET" && method !== "CASH") throw appError_("VALIDATION_ERROR", "Pembayaran dari dompet lapak harus berupa uang tunai.");
     if (paidFrom === "CENTRAL_CASH" && method !== "CASH") throw appError_("VALIDATION_ERROR", "Pembayaran dari kas pusat fisik harus menggunakan tunai.");
-    const day = opEnsureOutletDay_(context, outletId, date);
+    const outletDay = paidFrom === "OUTLET_WALLET" ? opEnsureOutletDay_(context, outletId, date) : null;
     const supplier = mdFind_("Suppliers", "supplier_id", supplierId);
     if (!supplier || supplier.supplier_type !== "EXTERNAL") throw appError_("VALIDATION_ERROR", "Pembayaran hanya untuk supplier Titip Jual, bukan kontak pemasok Beli Putus.");
     if (agreementId) {
@@ -171,7 +172,7 @@ function financeSupplierPaymentsCreate_(context, payload, request) {
       total_amount: amount, note: mdText_(payload.note, "Catatan pembayaran", 500, false),
       status: "COMPLETED", request_id: requestId
     }]);
-    const moneyId = opAppendMoney_(account.money_account_id, day.outlet_day_id, "SUPPLIER_PAYMENT", "OUT", amount, method, "SUPPLIER_PAYMENT", paymentId, context.user.user_id, requestId);
+    const moneyId = opAppendMoney_(account.money_account_id, outletDay ? outletDay.outlet_day_id : "", "SUPPLIER_PAYMENT", "OUT", amount, method, "SUPPLIER_PAYMENT", paymentId, context.user.user_id, requestId);
     let remainingPayment = amount;
     const paymentLines = [];
     openEntries.forEach(function (item) {
@@ -180,12 +181,12 @@ function financeSupplierPaymentsCreate_(context, payload, request) {
       const paymentLineId = dbNewId_();
       dbAppendObjects_("SupplierPaymentLines", [{
         payment_line_id: paymentLineId, supplier_payment_id: paymentId,
-        outlet_day_id: day.outlet_day_id, amount: allocated,
+        outlet_day_id: item.entry.outlet_day_id || "", amount: allocated,
         payable_entry_id: item.entry.payable_entry_id, request_id: requestId
       }]);
       dbAppendObjects_("SupplierPayablesLedger", [{
         payable_entry_id: dbNewId_(), supplier_id: supplierId, outlet_id: outletId,
-        outlet_day_id: day.outlet_day_id, entry_type: "SUPPLIER_PAYMENT",
+        outlet_day_id: item.entry.outlet_day_id || "", entry_type: "SUPPLIER_PAYMENT",
         amount_signed: -allocated, allocation_id: item.entry.allocation_id || "",
         supplier_payment_line_id: paymentLineId,
         reference_id: item.entry.payable_entry_id, created_by: context.user.user_id,
