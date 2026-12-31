@@ -48,6 +48,12 @@ Frontend hanya menyimpan konfigurasi publik dan token sesi pada perangkat. Token
 - `docs/` — arsitektur, implementasi, deployment, dan release gate.
 - `tests/` — pemeriksaan kontrak, rekonsiliasi, keamanan fondasi, migrasi, dan journal.
 
+## Sinkronisasi Google Apps Script
+
+Workflow **Package Google Apps Script source** membuat ZIP berisi seluruh source GAS setelah test lulus. Artifact tersedia pada GitHub Actions selama 30 hari. Lihat `docs/gas-sync-package.md` untuk langkah sinkronisasi dan migrasi database kosong.
+
+GitHub Pages sudah diterbitkan dari commit yang lolos CI. Sinkronisasi source ke proyek Apps Script dan migrasi Google Sheets adalah tahap terpisah; keduanya tidak terjadi otomatis dari push GitHub.
+
 ## Pemeriksaan otomatis
 
 Gunakan Node.js 20 atau lebih baru:
