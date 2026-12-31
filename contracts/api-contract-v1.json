@@ -137,6 +137,20 @@
       "returns": "all outlets for Admin; assigned outlets for Employee"
     },
     {
+      "action": "outlets.save",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": true,
+      "payload": {
+        "outletId": "optional UUID",
+        "name": "string",
+        "code": "optional string",
+        "address": "optional string"
+      },
+      "returns": "create or update an outlet and its physical wallet account"
+    },
+    {
       "action": "employees.list",
       "roles": [
         "ADMIN"
