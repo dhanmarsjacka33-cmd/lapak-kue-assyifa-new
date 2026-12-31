@@ -32,6 +32,8 @@ const API_ACTIONS = Object.freeze({
   "dailyReport.review": { roles: ["ADMIN"], mutating: false },
   "dailyReport.approve": { roles: ["ADMIN"], mutating: true },
   "dailyReport.reject": { roles: ["ADMIN"], mutating: true },
+  "expenseCategories.list": { roles: ["ADMIN", "EMPLOYEE"], mutating: false },
+  "expenseCategories.save": { roles: ["ADMIN"], mutating: true },
   "expenses.create": { roles: ["ADMIN", "EMPLOYEE"], mutating: true },
   "supplierPayments.create": { roles: ["ADMIN", "EMPLOYEE"], mutating: true },
   "cash.movement.create": { roles: ["ADMIN", "EMPLOYEE"], mutating: true },
