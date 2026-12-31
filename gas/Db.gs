@@ -109,6 +109,14 @@ function dbFindFreshOne_(tableName, predicate) {
   return null;
 }
 
+function dbUpdateRequired_(tableName, keyColumn, keyValue, patch) {
+  const updated = dbUpdateByKey_(tableName, keyColumn, keyValue, patch);
+  if (!updated) {
+    throw appError_("DATABASE_UPDATE_TARGET_MISSING", "Data yang akan diperbarui tidak ditemukan. Muat ulang data dan periksa status transaksi sebelum mencoba kembali.");
+  }
+  return true;
+}
+
 function dbFindOne_(tableName, predicate) {
   const rows = dbReadObjects_(tableName);
   for (let i = 0; i < rows.length; i += 1) if (predicate(rows[i])) return rows[i];
