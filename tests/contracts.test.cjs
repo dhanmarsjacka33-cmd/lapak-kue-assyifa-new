@@ -36,8 +36,8 @@ test('all sheets have unique column names and known key tables', () => {
 });
 
 test('API contract has 46 unique actions and reserved order phase stays separate', () => {
-  assert.equal(contract.actions.length, 46);
-  assert.equal(new Set(contract.actions.map((action) => action.action)).size, 46);
+  assert.equal(contract.actions.length, 47);
+  assert.equal(new Set(contract.actions.map((action) => action.action)).size, 47);
   assert.ok(contract.reservedPhaseTwoActions.some((action) => action.action === 'orders.create'));
 });
 
@@ -98,4 +98,17 @@ test('bridge client accepts only the GAS frame tree and recognized Google iframe
   assert.equal(client._isAllowedBridgeOrigin('https://script.google.com'), true);
   assert.equal(client._isAllowedBridgeOrigin('https://evil.googleusercontent.com'), false);
   client.destroy();
+});
+
+test('master data API actions are implemented and routed', () => {
+  const actions = fs.readFileSync(path.join(root, 'gas/ApiActions.gs'), 'utf8');
+  const router = fs.readFileSync(path.join(root, 'gas/ApiRouter.gs'), 'utf8');
+  const service = fs.readFileSync(path.join(root, 'gas/MasterDataService.gs'), 'utf8');
+  for (const action of ['outlets.save', 'employees.list', 'employees.save', 'employees.disable', 'products.list', 'products.save', 'products.archive', 'suppliers.list', 'suppliers.save', 'suppliers.archive', 'agreements.list', 'agreements.save', 'agreements.deactivate']) {
+    assert.ok(actions.includes(JSON.stringify(action)), 'API action missing: ' + action);
+    assert.ok(router.includes('action === "' + action + '"'), 'API route missing: ' + action);
+  }
+  for (const fn of ['masterOutletsSave_', 'masterEmployeesList_', 'masterEmployeesSave_', 'masterEmployeesDisable_', 'masterProductsList_', 'masterProductsSave_', 'masterProductsArchive_', 'masterSuppliersList_', 'masterSuppliersSave_', 'masterSuppliersArchive_', 'masterAgreementsList_', 'masterAgreementsSave_', 'masterAgreementsDeactivate_']) {
+    assert.ok(service.includes('function ' + fn), 'Master data handler missing: ' + fn);
+  }
 });
