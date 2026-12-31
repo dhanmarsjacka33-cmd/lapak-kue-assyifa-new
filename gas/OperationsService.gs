@@ -411,6 +411,7 @@ function opBuildStockReconciliation_(outletId, outletDayId, salesId) {
   const sourceRows = [];
   const productTotals = {};
   const issues = [];
+  const warnings = [];
   available.forEach(function (stock) {
     const proposal = proposalMap[stock.stockReceiptId];
     if (!proposal) {
@@ -438,7 +439,7 @@ function opBuildStockReconciliation_(outletId, outletDayId, salesId) {
       unitCost: stock.unitCost, supplierEntitlement: stock.supplierEntitlement
     });
     if (returned < remaining && proposal.disposition === "RETURN_TO_SUPPLIER") {
-      issues.push({ code: "RETURN_SHORTAGE", productName: stock.productName, supplierName: stock.supplierName, quantity: remaining - returned, stockReceiptId: stock.stockReceiptId });
+      warnings.push({ code: "RETURN_SHORTAGE", productName: stock.productName, supplierName: stock.supplierName, quantity: remaining - returned, stockReceiptId: stock.stockReceiptId });
     }
   });
   const sales = salesId ? mdFind_("DailySales", "daily_sales_id", salesId) : null;
@@ -461,7 +462,7 @@ function opBuildStockReconciliation_(outletId, outletDayId, salesId) {
       issues.push({ code: "SOURCE_SOLD_WITHOUT_SALE", productName: product ? product.product_name : "", quantityDerivedFromSources: productTotals[productId] });
     }
   });
-  return { sources: sourceRows, productTotals: productTotals, issues: issues };
+  return { sources: sourceRows, productTotals: productTotals, issues: issues, warnings: warnings };
 }
 
 function opStockDispositionSave_(context, payload, request) {
@@ -619,8 +620,8 @@ function opDailyReportReview_(context, payload) {
   };
 }
 
-function opFinalizeDispositions_(context, day, sales, requestId) {
-  const reconciliation = opBuildStockReconciliation_(day.outlet_id, day.outlet_day_id, sales.daily_sales_id);
+function opFinalizeDispositions_(context, day, sales, requestId, suppliedReconciliation) {
+  const reconciliation = suppliedReconciliation || opBuildStockReconciliation_(day.outlet_id, day.outlet_day_id, sales.daily_sales_id);
   if (reconciliation.issues.length) throw appError_("STOCK_RECONCILIATION_MISMATCH", "Rekonsiliasi sumber stok belum lulus.");
   const finalized = [];
   reconciliation.sources.forEach(function (source) {
@@ -686,7 +687,10 @@ function opFinalizeDispositions_(context, day, sales, requestId) {
   });
   return finalized;
 }
-function opPostApprovedSales_(context, day, sales, requestId) {
+function opPostApprovedSales_(context, day, sales, requestId, suppliedReconciliation) {
+  // Validate stock/sales reconciliation before creating money entries or stock allocations.
+  const reconciliation = suppliedReconciliation || opBuildStockReconciliation_(day.outlet_id, day.outlet_day_id, sales.daily_sales_id);
+  if (reconciliation.issues.length) throw appError_("STOCK_RECONCILIATION_MISMATCH", "Stok tidak cocok ketika Admin menyetujui laporan.");
   const lines = opReadCommitted_("DailySalesLines").filter(function (row) { return String(row.daily_sales_id) === String(sales.daily_sales_id); });
   const payments = opReadCommitted_("DailyPaymentBreakdown").filter(function (row) { return String(row.daily_sales_id) === String(sales.daily_sales_id); });
   const outlet = mdFind_("Outlets", "outlet_id", day.outlet_id);
@@ -698,8 +702,6 @@ function opPostApprovedSales_(context, day, sales, requestId) {
     const moneyId = opAppendMoney_(account.money_account_id, day.outlet_day_id, "SALES_RECEIPT", "IN", Number(payment.amount || 0), payment.channel, "DAILY_SALES", sales.daily_sales_id, context.user.user_id, requestId);
     dbUpdateRequired_("DailyPaymentBreakdown", "payment_breakdown_id", payment.payment_breakdown_id, { money_entry_id: moneyId });
   });
-  const reconciliation = opBuildStockReconciliation_(day.outlet_id, day.outlet_day_id, sales.daily_sales_id);
-  if (reconciliation.issues.length) throw appError_("STOCK_RECONCILIATION_MISMATCH", "Stok tidak cocok ketika Admin menyetujui laporan.");
   const receipts = {};
   reconciliation.sources.forEach(function (source) { receipts[source.stockReceiptId] = source; });
   lines.forEach(function (line) {
@@ -737,13 +739,13 @@ function opPostApprovedSales_(context, day, sales, requestId) {
     });
   });
 }
-function opAccrueAttendance_(context, day, requestId) {
+function opBuildAttendanceEarningsPlan_(day) {
   const attendances = opReadCommitted_("Attendances").filter(function (row) {
     return String(row.outlet_day_id) === String(day.outlet_day_id) && row.status === "COMPLETED";
   });
   const rates = dbReadObjects_("EmployeeCompensationTerms");
-  const created = [];
-  attendances.forEach(function (attendance) {
+  const existingEntries = opReadCommitted_("EmployeeEarningsLedger");
+  return attendances.map(function (attendance) {
     const rate = rates.filter(function (row) {
       return String(row.employee_id) === String(attendance.employee_id) &&
         String(row.outlet_id) === String(day.outlet_id) &&
@@ -753,23 +755,56 @@ function opAccrueAttendance_(context, day, requestId) {
     if (!rate) throw appError_("VALIDATION_ERROR", "Tarif penghasilan belum diatur untuk salah satu karyawan yang hadir.");
     const amount = Number(attendance.shift_type === "HALF" ? rate.half_day_rate : rate.full_day_rate);
     if (!Number.isSafeInteger(amount) || amount <= 0) throw appError_("VALIDATION_ERROR", "Tarif penghasilan karyawan tidak valid.");
-    const exists = opReadCommitted_("EmployeeEarningsLedger").some(function (row) {
+    const exists = existingEntries.some(function (row) {
       return String(row.reference_id) === String(attendance.attendance_id) && row.entry_type === "SALARY";
     });
-    if (!exists) {
-      const earningId = dbNewId_();
-      dbAppendObjects_("EmployeeEarningsLedger", [{
-        earning_entry_id: earningId, employee_id: attendance.employee_id,
-        outlet_id: day.outlet_id, outlet_day_id: day.outlet_day_id,
-        entry_type: "SALARY", amount_signed: amount,
-        description: attendance.shift_type === "HALF" ? "Gaji setengah hari" : "Gaji sehari penuh",
-        reference_id: attendance.attendance_id, created_by: context.user.user_id,
-        created_at: serverTimeIso_(), request_id: requestId
-      }]);
-      created.push(earningId);
-    }
+    return {
+      attendanceId: String(attendance.attendance_id),
+      employeeId: String(attendance.employee_id),
+      amount: amount,
+      description: attendance.shift_type === "HALF" ? "Gaji setengah hari" : "Gaji sehari penuh",
+      alreadyAccrued: exists
+    };
+  });
+}
+
+function opAccrueAttendance_(context, day, requestId, suppliedPlan) {
+  const plan = suppliedPlan || opBuildAttendanceEarningsPlan_(day);
+  const created = [];
+  plan.forEach(function (item) {
+    if (item.alreadyAccrued) return;
+    const earningId = dbNewId_();
+    dbAppendObjects_("EmployeeEarningsLedger", [{
+      earning_entry_id: earningId, employee_id: item.employeeId,
+      outlet_id: day.outlet_id, outlet_day_id: day.outlet_day_id,
+      entry_type: "SALARY", amount_signed: item.amount,
+      description: item.description, reference_id: item.attendanceId,
+      created_by: context.user.user_id, created_at: serverTimeIso_(),
+      request_id: requestId
+    }]);
+    created.push(earningId);
   });
   return created;
+}
+
+function opReportApprovalPreflight_(day, sales, note) {
+  const reconciliation = opBuildStockReconciliation_(day.outlet_id, day.outlet_day_id, sales.daily_sales_id);
+  if (reconciliation.issues.length) {
+    throw appError_("STOCK_RECONCILIATION_MISMATCH", "Rekonsiliasi sumber stok belum lulus.");
+  }
+  const returnShortages = reconciliation.sources.filter(function (source) {
+    return source.disposition === "RETURN_TO_SUPPLIER" &&
+      Number(source.quantityReturned || 0) < Number(source.quantityRemaining || 0);
+  });
+  if (returnShortages.length && !note) {
+    throw appError_("VALIDATION_ERROR", "Admin wajib memberi catatan saat menyetujui selisih retur supplier.");
+  }
+  const attendanceEarningsPlan = opBuildAttendanceEarningsPlan_(day);
+  return {
+    reconciliation: reconciliation,
+    attendanceEarningsPlan: attendanceEarningsPlan,
+    returnShortageCount: returnShortages.length
+  };
 }
 
 function opDailyReportApprove_(context, payload, request) {
@@ -787,11 +822,10 @@ function opDailyReportApprove_(context, payload, request) {
       return String(row.outlet_day_id) === String(day.outlet_day_id) && row.status === "OPEN";
     });
     if (openAttendance.length) throw appError_("VALIDATION_ERROR", "Belum semua karyawan melakukan absen keluar. Minta karyawan menyelesaikan absensi sebelum laporan disetujui.");
-    opPostApprovedSales_(context, day, sales, requestId);
-    const dispositions = opFinalizeDispositions_(context, day, sales, requestId);
-    const returnShortages = dispositions.filter(function (item) { return Number(item.shortage || 0) > 0; });
-    if (returnShortages.length && !note) throw appError_("VALIDATION_ERROR", "Admin wajib memberi catatan saat menyetujui selisih retur supplier.");
-    const earningEntries = opAccrueAttendance_(context, day, requestId);
+    const preflight = opReportApprovalPreflight_(day, sales, note);
+    opPostApprovedSales_(context, day, sales, requestId, preflight.reconciliation);
+    const dispositions = opFinalizeDispositions_(context, day, sales, requestId, preflight.reconciliation);
+    const earningEntries = opAccrueAttendance_(context, day, requestId, preflight.attendanceEarningsPlan);
     const now = serverTimeIso_();
     dbUpdateRequired_("DailySales", "daily_sales_id", sales.daily_sales_id, { status: "APPROVED" });
     dbUpdateRequired_("DailyReports", "daily_report_id", reportId, {

@@ -108,9 +108,157 @@ test('source reconciliation blocks an incomplete count and incomplete supplier r
     lines: [{ daily_sales_id: 'sales-1', product_id: 'product-1', qty_sold: 3 }],
     products: { 'product-1': { product_id: 'product-1', product_name: 'Roti' } }
   });
-  assert.equal(shortReturn.issues.some((issue) => issue.code === 'RETURN_SHORTAGE'), true);
+  assert.equal(shortReturn.issues.some((issue) => issue.code === 'RETURN_SHORTAGE'), false);
   assert.equal(shortReturn.sources[0].quantityReturned, 3);
-  assert.equal(shortReturn.issues.find((issue) => issue.code === 'RETURN_SHORTAGE').quantity, 2);
+  assert.equal(shortReturn.warnings.some((warning) => warning.code === 'RETURN_SHORTAGE'), true);
+  assert.equal(shortReturn.warnings.find((warning) => warning.code === 'RETURN_SHORTAGE').quantity, 2);
+});
+
+test('finalizing a partial supplier return records returned quantity and shortage separately', () => {
+  const source = fs.readFileSync(path.join(root, 'gas/OperationsService.gs'), 'utf8');
+  const start = source.indexOf('function opFinalizeDispositions_(');
+  const end = source.indexOf('\nfunction opPostApprovedSales_', start);
+  assert.ok(start >= 0 && end > start, 'stock disposition finalizer must exist');
+
+  const movements = [];
+  let id = 0;
+  const context = {
+    opBuildStockReconciliation_: () => ({
+      issues: [],
+      sources: [{
+        stockReceiptId: 'receipt-1',
+        quantityRemaining: 5,
+        quantityReturned: 3,
+        disposition: 'RETURN_TO_SUPPLIER',
+        procurementType: 'TITIP_JUAL'
+      }]
+    }),
+    dbAppendObjects_: (table, rows) => movements.push({ table, rows }),
+    dbNewId_: () => 'movement-' + (++id),
+    serverTimeIso_: () => '2026-12-31T21:00:00+07:00',
+    appError_: (code, message) => Object.assign(new Error(message), { code })
+  };
+  vm.runInNewContext(source.slice(start, end) + '\nthis.opFinalizeDispositions_ = opFinalizeDispositions_;', context);
+  const day = { outlet_day_id: 'day-1' };
+  const result = context.opFinalizeDispositions_({ user: { user_id: 'admin-1' } }, day, { daily_sales_id: 'sales-1' }, 'request-1');
+
+  assert.equal(result[0].quantityReturned, 3);
+  assert.equal(result[0].shortage, 2);
+  assert.deepEqual(movements.map((entry) => entry.rows[0].movement_type), ['RETURN_TO_SUPPLIER', 'RETURN_SHORTAGE']);
+  assert.equal(movements[0].rows[0].qty_delta, -3);
+  assert.equal(movements[1].rows[0].qty_delta, -2);
+  assert.equal(movements[1].rows[0].responsible_party, 'OUTLET');
+});
+
+test('approved sales posting rejects blocking reconciliation before reading or writing money', () => {
+  const source = fs.readFileSync(path.join(root, 'gas/OperationsService.gs'), 'utf8');
+  const start = source.indexOf('function opPostApprovedSales_(');
+  const end = source.indexOf('\nfunction opBuildAttendanceEarningsPlan_', start);
+  assert.ok(start >= 0 && end > start, 'approved sales posting helper must exist');
+
+  let readCount = 0;
+  let writeCount = 0;
+  const context = {
+    opBuildStockReconciliation_: () => ({ issues: [{ code: 'SALES_STOCK_MISMATCH' }], sources: [] }),
+    opReadCommitted_: () => { readCount += 1; return []; },
+    dbAppendObjects_: () => { writeCount += 1; },
+    appError_: (code, message) => Object.assign(new Error(message), { code })
+  };
+  vm.runInNewContext(source.slice(start, end) + '\nthis.opPostApprovedSales_ = opPostApprovedSales_;', context);
+  assert.throws(
+    () => context.opPostApprovedSales_({}, { outlet_id: 'outlet-1', outlet_day_id: 'day-1' }, { daily_sales_id: 'sales-1' }, 'request-1'),
+    (error) => error.code === 'STOCK_RECONCILIATION_MISMATCH'
+  );
+  assert.equal(readCount, 0);
+  assert.equal(writeCount, 0);
+});
+
+test('report approval preflight blocks stock issues and missing return notes before salary planning', () => {
+  const source = fs.readFileSync(path.join(root, 'gas/OperationsService.gs'), 'utf8');
+  const start = source.indexOf('function opReportApprovalPreflight_(day, sales, note) {');
+  const end = source.indexOf('\nfunction opDailyReportApprove_', start);
+  assert.ok(start >= 0 && end > start, 'approval preflight helper must exist');
+
+  function loadPreflight(reconciliation, plan) {
+    const calls = { attendancePlan: 0 };
+    const context = {
+      opBuildStockReconciliation_: () => reconciliation,
+      opBuildAttendanceEarningsPlan_: () => { calls.attendancePlan += 1; return plan; },
+      appError_: (code, message) => Object.assign(new Error(message), { code })
+    };
+    vm.runInNewContext(source.slice(start, end) + '\nthis.opReportApprovalPreflight_ = opReportApprovalPreflight_;', context);
+    return { call: context.opReportApprovalPreflight_, calls };
+  }
+
+  const blocking = loadPreflight({ issues: [{ code: 'SOURCE_NOT_COUNTED' }], sources: [], warnings: [] }, []);
+  assert.throws(() => blocking.call({ outlet_id: 'outlet-1', outlet_day_id: 'day-1' }, { daily_sales_id: 'sales-1' }, 'Catatan'), (error) => error.code === 'STOCK_RECONCILIATION_MISMATCH');
+  assert.equal(blocking.calls.attendancePlan, 0);
+
+  const shortage = loadPreflight({
+    issues: [],
+    sources: [{ disposition: 'RETURN_TO_SUPPLIER', quantityRemaining: 5, quantityReturned: 3 }],
+    warnings: [{ code: 'RETURN_SHORTAGE', quantity: 2 }]
+  }, []);
+  assert.throws(() => shortage.call({ outlet_id: 'outlet-1', outlet_day_id: 'day-1' }, { daily_sales_id: 'sales-1' }, ''), (error) => error.code === 'VALIDATION_ERROR');
+  assert.equal(shortage.calls.attendancePlan, 0);
+
+  const accepted = loadPreflight({
+    issues: [],
+    sources: [{ disposition: 'RETURN_TO_SUPPLIER', quantityRemaining: 5, quantityReturned: 3 }],
+    warnings: [{ code: 'RETURN_SHORTAGE', quantity: 2 }]
+  }, [{ attendanceId: 'attendance-1', amount: 50000 }]);
+  const result = accepted.call({ outlet_id: 'outlet-1', outlet_day_id: 'day-1' }, { daily_sales_id: 'sales-1' }, 'Supplier hanya menerima 3 dari 5');
+  assert.equal(result.returnShortageCount, 1);
+  assert.equal(result.attendanceEarningsPlan.length, 1);
+  assert.equal(accepted.calls.attendancePlan, 1);
+});
+
+test('attendance salary plan validates every rate before any accrual write', () => {
+  const source = fs.readFileSync(path.join(root, 'gas/OperationsService.gs'), 'utf8');
+  const start = source.indexOf('function opBuildAttendanceEarningsPlan_(day) {');
+  const end = source.indexOf('\nfunction opAccrueAttendance_', start);
+  assert.ok(start >= 0 && end > start, 'attendance plan helper must exist');
+
+  const day = { outlet_day_id: 'day-1', outlet_id: 'outlet-1', business_date: '2026-12-31' };
+  const attendances = [
+    { attendance_id: 'attendance-1', employee_id: 'employee-1', outlet_day_id: 'day-1', status: 'COMPLETED', shift_type: 'FULL' },
+    { attendance_id: 'attendance-2', employee_id: 'employee-2', outlet_day_id: 'day-1', status: 'COMPLETED', shift_type: 'HALF' }
+  ];
+  const rates = [
+    { employee_id: 'employee-1', outlet_id: 'outlet-1', valid_from: '2026-01-01', valid_to: '', full_day_rate: 100000, half_day_rate: 50000 }
+  ];
+  const context = {
+    opReadCommitted_: (table) => table === 'Attendances' ? attendances : table === 'EmployeeEarningsLedger' ? [{ reference_id: 'attendance-1', entry_type: 'SALARY' }] : [],
+    dbReadObjects_: () => rates,
+    dateOnly_: (value) => String(value).slice(0, 10),
+    appError_: (code, message) => Object.assign(new Error(message), { code })
+  };
+  vm.runInNewContext(source.slice(start, end) + '\nthis.opBuildAttendanceEarningsPlan_ = opBuildAttendanceEarningsPlan_;', context);
+  assert.throws(() => context.opBuildAttendanceEarningsPlan_(day), (error) => error.code === 'VALIDATION_ERROR');
+
+  rates.push({ employee_id: 'employee-2', outlet_id: 'outlet-1', valid_from: '2026-01-01', valid_to: '', full_day_rate: 100000, half_day_rate: 45000 });
+  const plan = context.opBuildAttendanceEarningsPlan_(day);
+  assert.equal(plan.length, 2);
+  assert.equal(plan[0].alreadyAccrued, true);
+  assert.equal(plan[1].amount, 45000);
+  assert.equal(plan[1].alreadyAccrued, false);
+});
+
+test('report approval performs all blocking checks before posting cash, stock or salary entries', () => {
+  const source = fs.readFileSync(path.join(root, 'gas/OperationsService.gs'), 'utf8');
+  const approveStart = source.indexOf('function opDailyReportApprove_(context, payload, request) {');
+  const approveEnd = source.indexOf('\nfunction opDailyReportReject_', approveStart);
+  const approve = source.slice(approveStart, approveEnd);
+  assert.ok(approveStart >= 0 && approveEnd > approveStart);
+  assert.ok(approve.indexOf('opReportApprovalPreflight_(day, sales, note)') < approve.indexOf('opPostApprovedSales_('));
+  assert.ok(approve.indexOf('opReportApprovalPreflight_(day, sales, note)') < approve.indexOf('opFinalizeDispositions_('));
+  assert.ok(approve.indexOf('opReportApprovalPreflight_(day, sales, note)') < approve.indexOf('opAccrueAttendance_('));
+
+  const postStart = source.indexOf('function opPostApprovedSales_(');
+  const postEnd = source.indexOf('\nfunction opAccrueAttendance_', postStart);
+  const post = source.slice(postStart, postEnd);
+  assert.ok(post.indexOf('opBuildStockReconciliation_(') < post.indexOf('opEnsureMoneyAccount_('));
+  assert.ok(post.indexOf('STOCK_RECONCILIATION_MISMATCH') < post.indexOf('opAppendMoney_('));
 });
 
 test('operating profit subtracts Beli Putus capital, supplier rights and expenses exactly once', () => {

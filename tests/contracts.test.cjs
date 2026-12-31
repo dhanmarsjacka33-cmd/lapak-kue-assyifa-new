@@ -267,7 +267,8 @@ test('service worker caches only explicit PWA shell assets and preserves unrelat
   await activation;
   assert.deepEqual(deletedCaches, [
     'lapak-kue-assyifa-shell-v0.4.0',
-    'lapak-kue-assyifa-shell-v0.5.1'
+    'lapak-kue-assyifa-shell-v0.5.1',
+    'lapak-kue-assyifa-shell-v0.5.2'
   ]);
 });
 
