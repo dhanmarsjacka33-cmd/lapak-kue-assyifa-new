@@ -6,8 +6,8 @@ Dokumen ini mencatat keberadaan kode di repository. Status "ada di kode" tidak b
 
 | Area | Implementasi di repository | Validasi yang masih diperlukan |
 |---|---|---|
-| Schema | Schema 1.2.5, 38 tabel, 382 kolom | Bandingkan dengan spreadsheet target setelah backup |
-| Migrasi | Preflight seluruh sheet, append-only header, inspeksi read-only | Uji pada salinan database sebenarnya |
+| Schema | Schema 1.2.5, 38 tabel, 382 kolom | Bandingkan dengan spreadsheet target melalui health check; backup wajib bila ada data penting |
+| Migrasi | Preflight seluruh sheet, append-only header, inspeksi read-only | Uji pada target kosong atau salinan database yang berisi data penting |
 | Bridge | HtmlService, origin allowlist, validasi ancestry frame, correlation ID | Uji Chrome Android normal, incognito, dan PWA |
 | Auth | PBKDF2, token sesi opaque/hash, rate limit login, role/outlet server-side | Benchmark PBKDF2 dan tes lintas akun |
 | Transaction journal | Idempotency, PREPARED/COMMITTED/FAILED_VALIDATION/FAILED_RECOVERY | Uji fault injection pada GAS nyata |
