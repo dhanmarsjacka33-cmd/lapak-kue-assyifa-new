@@ -143,6 +143,7 @@ function createJournalHarness(initialRows) {
     }) },
     sha256Hex_: (value) => crypto.createHash('sha256').update(String(value)).digest('hex'),
     canonicalJson_: (value) => JSON.stringify(value),
+    canonicalJson_: (value) => JSON.stringify(value),
     serverTimeIso_: () => '2026-12-31T12:00:00+07:00',
     appError_: (code, message, retryable) => Object.assign(new Error(message), { appCode: code, retryable: Boolean(retryable) }),
     dbFindOne_: (table, predicate) => (rows[table] || []).find(predicate) || null,
