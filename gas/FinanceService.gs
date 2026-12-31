@@ -92,7 +92,7 @@ function financeSupplierPayablesList_(context, payload) {
     return String(row.outlet_id) === outletId;
   });
   return suppliers.filter(function (supplier) {
-    if (String(supplier.supplier_type) !== "EXTERNAL" || !isTrue_(supplier.is_active)) return false;
+    if (String(supplier.supplier_type) !== "EXTERNAL") return false;
     const balance = ledger.filter(function (row) { return String(row.supplier_id) === String(supplier.supplier_id); })
       .reduce(function (sum, row) { return sum + Number(row.amount_signed || 0); }, 0);
     return balance > 0;
