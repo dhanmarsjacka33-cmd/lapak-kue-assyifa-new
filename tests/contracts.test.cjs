@@ -41,7 +41,15 @@ test('API contract actions are unique and reserved order phase stays separate', 
   const apiActionsSource = fs.readFileSync(path.join(root, 'gas/ApiActions.gs'), 'utf8');
   const apiRegistry = vm.runInNewContext(apiActionsSource + '\nAPI_ACTIONS', {});
   assert.equal(Object.keys(apiRegistry).length, contract.actions.length);
-  assert.ok(contract.reservedPhaseTwoActions.some((action) => action.action === 'orders.create'));
+  const activeActions = new Set(contract.actions.map((action) => action.action));
+  for (const reserved of contract.reservedPhaseTwoActions) {
+    assert.equal(activeActions.has(reserved.action), false, reserved.action + ' must not be both active and reserved');
+  }
+  assert.ok(contract.actions.some((action) => action.action === 'orders.create'));
+  assert.ok(contract.actions.some((action) => action.action === 'orders.status.update'));
+  assert.ok(contract.actions.some((action) => action.action === 'orders.cancel'));
+  assert.ok(contract.reservedPhaseTwoActions.some((action) => action.action === 'orders.payment.record'));
+  assert.ok(contract.reservedPhaseTwoActions.some((action) => action.action === 'orders.payment.refund'));
 });
 
 test('login API contract matches loginIdentifier and bootstrap response ownership', () => {
@@ -144,12 +152,11 @@ test('pending transaction state survives status lookup until the same request re
 });
 
 test('backend version and PWA shell cache version stay aligned', () => {
-  const backendContext = {};
-  vm.runInNewContext(fs.readFileSync(path.join(root, 'gas/Config.gs'), 'utf8'), backendContext);
+  const backendConfig = vm.runInNewContext(fs.readFileSync(path.join(root, 'gas/Config.gs'), 'utf8') + '\nAPP_CONFIG', {});
   const serviceWorker = fs.readFileSync(path.join(root, 'frontend/sw.js'), 'utf8');
   const cacheVersion = serviceWorker.match(/const CACHE_NAME = "lapak-kue-assyifa-shell-v([^"]+)"/);
   assert.ok(cacheVersion, 'PWA shell cache must carry an explicit version');
-  assert.equal(cacheVersion[1], backendContext.APP_CONFIG.APP_VERSION);
+  assert.equal(cacheVersion[1], backendConfig.APP_VERSION);
 });
 
 test('service worker caches only explicit PWA shell assets', () => {
