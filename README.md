@@ -1,70 +1,78 @@
 # Lapak Kue Assyifa New
 
-Aplikasi manajemen lapak kue pagi berbasis **GitHub Pages + Google Apps Script + Google Sheets**.
+Aplikasi manajemen operasional Lapak Kue Assyifa dengan arsitektur **GitHub Pages PWA + Google Apps Script + satu Google Spreadsheet pusat**.
 
-> Status: **Foundation + Master Data / Stage 4.0**. Fondasi mencakup skema, bridge, login/sesi, pembatasan akses, dan operation journal. Master Data dan beberapa layanan operasional tersedia di kode; belum berarti siap digunakan sampai seluruh UI, integrasi GAS, dan skenario penerimaan lulus untuk lapak, karyawan, produk, supplier, serta kesepakatan produk–supplier. Modul transaksi operasional masih dalam tahap implementasi dan belum boleh dipakai untuk pencatatan produksi.
+## Status proyek
+
+Repo ini sudah memiliki fondasi teknis, kontrak API, layanan backend, antarmuka role Admin/Karyawan, dan pemeriksaan otomatis. Ini adalah **status kode di GitHub**, bukan pernyataan bahwa aplikasi sudah siap dipakai untuk transaksi nyata.
+
+Go-live masih ditahan sampai kode disinkronkan ke proyek Apps Script yang benar, schema database diperiksa dan dimigrasikan setelah backup, serta pengujian integrasi pada deployment nyata lulus.
+
+Ringkasan teknis saat ini:
+
+| Komponen | Kondisi di repo |
+|---|---|
+| Schema database | 1.2.5 — 38 tabel, 382 kolom |
+| API contract | 61 action terdaftar |
+| Backend | Auth, master data, operasi lapak, laporan, kas, supplier, payroll, dan sebagian alur pesanan tersedia |
+| Transaksi | Journal PREPARED/COMMITTED, idempotency, filter committed-read, dan daftar recovery Admin |
+| Migrasi | Preflight seluruh sheet, hanya menambah header yang hilang, menolak header yang tidak cocok |
+| Frontend | PWA statis, role Admin/Karyawan, bridge HtmlService |
+| Automated CI | Syntax check dan unit/contract tests |
+| Integrasi GAS nyata | Belum divalidasi untuk rilis produksi |
+| Uji beban | Belum dilakukan |
 
 ## Arsitektur
 
 ```text
 GitHub Pages (frontend PWA)
-       │ window.postMessage (top frame, source ancestry + origin tervalidasi)
+       │ postMessage: frame ancestry + origin validation
        ▼
-HtmlService Iframe Bridge
+Google Apps Script HtmlService Bridge
        │ google.script.run.bridgeDispatch(request)
        ▼
-Google Apps Script
-       │ batch read/write + LockService critical section
+Google Apps Script V8
+       │ LockService + operation journal
        ▼
-Satu Google Spreadsheet pusat (32 tab)
+Satu Google Spreadsheet pusat
+       └── 38 tabel / 382 kolom (schema 1.2.5)
 ```
 
-## Status implementasi awal
-
-| Bagian | Status |
-|---|---|
-| Database schema 32 tab / 300 kolom | Siap untuk inisialisasi |
-| Bridge frame-bersarang dan correlation ID | Implementasi awal tersedia; wajib diuji pada URL deployment sebenarnya |
-| Login, logout, sesi maksimal 30 hari | Implementasi fondasi tersedia; PBKDF2 harus di-benchmark pada GAS sebelum produksi |
-| Role ADMIN / EMPLOYEE | Pemeriksaan server-side tersedia untuk auth dan daftar outlet |
-| Operation journal PREPARED / COMMITTED | Helper fondasi tersedia; belum dipakai oleh semua action transaksi karena modul transaksi belum dibangun |
-| Bootstrap dan daftar outlet | Implementasi tersedia |
-| Master Data lapak + dompet fisik otomatis | Handler backend tersedia; perlu sinkronisasi ke proyek GAS dan pengujian |
-| Master Data karyawan + akun login + penugasan + tarif | Handler backend tersedia; perlu sinkronisasi ke proyek GAS dan pengujian |
-| Master Data produk dan supplier | Handler backend tersedia; perlu sinkronisasi ke proyek GAS dan pengujian |
-| Kesepakatan Beli Putus / Titip Jual | Handler backend tersedia; perlu sinkronisasi ke proyek GAS dan pengujian |
-| Modul stok, penjualan, alokasi, laporan, kas, supplier, payroll | Kontrak tersedia; handler operasional belum diimplementasikan |
-| Pesanan pelanggan | Sengaja ditahan sebagai fase lanjutan sesuai kontrak |
+Frontend hanya menyimpan konfigurasi publik dan token sesi pada perangkat. Token mentah tidak disimpan di Google Sheets; backend menyimpan hash token. Service worker hanya menangani aset statis same-origin, bukan respons API.
 
 ## Direktori
 
-- `frontend/` — aplikasi web/PWA statis untuk GitHub Pages.
-- `gas/` — sumber Google Apps Script.
-- `contracts/` — kontrak API 46 action dan schema 32 tabel.
-- `docs/` — panduan setup, arsitektur, dan keputusan yang belum dikunci.
-- `tests/` — pemeriksaan kontrak dan struktur.
+- `frontend/` — PWA untuk GitHub Pages.
+- `gas/` — sumber backend Google Apps Script.
+- `contracts/` — kontrak API dan database sebagai sumber definisi.
+- `docs/` — arsitektur, implementasi, deployment, dan release gate.
+- `tests/` — pemeriksaan kontrak, rekonsiliasi, keamanan fondasi, migrasi, dan journal.
 
-## Quick start
+## Pemeriksaan otomatis
 
-1. Siapkan repository GitHub bernama `lapak-kue-assyifa-new`.
-2. Buat proyek Google Apps Script baru, lalu salin isi `gas/` atau gunakan `clasp` mengikuti `docs/deployment.md`.
-3. Set Script Properties sesuai panduan. Jangan memasukkan ID Spreadsheet, kredensial, atau token ke file frontend.
-4. Jalankan fungsi setup manual dari Apps Script Editor.
-5. Deploy GAS Web App dan masukkan URL `/exec` ke `frontend/js/config.js`.
-6. Atur GitHub Pages → Source: **GitHub Actions**. Workflow akan menerbitkan folder `/frontend` secara otomatis.
-7. Jalankan `npm install` dan `npm run check` secara lokal.
+Gunakan Node.js 20 atau lebih baru:
 
-## Aturan yang tidak boleh dilanggar
+```bash
+npm install
+npm run check
+```
 
-- Produk hanya satu identitas walaupun pemasoknya banyak.
-- Tidak ada FIFO. Jumlah terjual wajib dialokasikan secara eksplisit ke receipt sumber.
-- Jenis BUY_PUTUS / TITIP_JUAL dan kebijakan sisa ditentukan Admin pada kesepakatan produk-supplier.
-- BUY_PUTUS dibayar Owner dan tidak menciptakan utang supplier.
-- Hak TITIP_JUAL diakru satu kali; pembayaran hanya mengurangi payable dan saldo uang.
-- CASH dan QRIS/TF terpisah. QRIS/TF tidak menambah dompet fisik sampai settlement.
-- Saldo wallet/kas bukan laba. Rumus Kas dan Laporan lama masih ditahan hingga definisinya direkonsiliasi.
-- Koreksi transaksi final menggunakan reversal/adjustment, bukan menghapus riwayat.
+Perintah tersebut menjalankan pemeriksaan syntax JavaScript/GAS dan seluruh test Node. GitHub Actions menjalankan check yang sama pada push ke `main` dan pull request.
 
-## Catatan keamanan
+Lolos CI tidak menggantikan pengujian Google Apps Script, Google Sheets, Chrome Android, PWA, atau uji beban.
 
-Paket ini adalah baseline kode untuk diuji. Jangan memasukkan data produksi sebelum gate pengujian di `docs/release-checklist.md` lulus. Khususnya, uji handshake bridge pada Chrome Android normal dan PWA, PBKDF2 latency, penguncian/idempotency, dan akses outlet dengan akun dua role.
+## Aturan bisnis yang dikunci
+
+- Satu identitas produk dapat memiliki banyak supplier dan banyak receipt sumber.
+- Tidak menggunakan FIFO tersembunyi. Penjualan harus direkonsiliasi dengan stok per receipt/sumber.
+- Jenis BUY_PUTUS/TITIP_JUAL dan aturan sisa ditetapkan Admin pada kesepakatan produk-supplier.
+- BUY_PUTUS menjadi biaya modal usaha dan tidak menciptakan utang supplier eksternal.
+- Hak supplier TITIP_JUAL diakru satu kali; pembayaran supplier mengurangi utang dan kas, bukan laba untuk kedua kalinya.
+- CASH dan QRIS/transfer dipisahkan. Saldo QRIS/transfer belum menjadi uang fisik lapak sampai settlement.
+- Dompet, kas pusat, dan rekening bank adalah saldo uang; bukan ukuran laba.
+- Riwayat transaksi final tidak dihapus. Koreksi memerlukan alur reversal/adjustment yang tercatat.
+- Pembayaran pesanan pelanggan (DP, pelunasan, refund, dan pengakuan pendapatan) belum diaktifkan karena aturan bisnisnya belum dikunci.
+
+## Larangan sebelum release gate lulus
+
+Jangan mencatat transaksi produksi, jangan menjalankan migrasi pada spreadsheet tanpa backup, dan jangan menganggap perubahan di GitHub otomatis memperbarui proyek Apps Script. Ikuti `docs/deployment.md` dan `docs/release-checklist.md` sebelum aktivasi.
