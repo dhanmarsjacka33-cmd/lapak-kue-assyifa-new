@@ -55,6 +55,8 @@ Status journal:
 
 Action `operations.recovery.list` hanya untuk Admin dan hanya membaca daftar `PREPARED` serta `FAILED_RECOVERY`. Endpoint ini tidak melakukan rollback, replay, atau mengubah status. Jangan menghapus baris journal untuk menyelesaikan kasus tidak pasti.
 
+**Batas penting:** journal ini adalah mekanisme idempotency dan penanda penyelesaian logis, bukan transaksi ACID Google Sheets. Baris baru yang membawa `request_id` dapat disaring melalui committed-read, tetapi pembaruan pada baris lama dilakukan langsung dan tidak memiliki rollback otomatis. Jika proses berhenti setelah sebagian update lama berhasil, status `FAILED_RECOVERY` berarti sebagian perubahan mungkin sudah terjadi. Daftar Recovery hanya menunjukkan kasus dan pemiliknya; Admin harus memeriksa data sumber, log audit, serta backup sebelum memutuskan koreksi. Jangan mengirim ulang transaksi atau menganggap status gagal berarti tidak ada perubahan.
+
 ## Migrasi dan inspeksi database
 
 - `dbSchemaInspection_()` memeriksa sheet, header, dan metadata versi tanpa menulis.
