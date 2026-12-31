@@ -672,7 +672,12 @@
       '<div class="module-card"><h4>Stok tersedia per sumber</h4><div class="data-list">' +
       ((stock.items || []).length ? stock.items.map((item) => '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(item.productName) +
         '</strong><small>' + escapeHtml(item.supplierName) + ' · ' + escapeHtml(item.procurementType === "BUY_PUTUS" ? "Beli Putus" : "Titip Jual") + '</small></div><strong>' + item.quantityAvailable + ' unit</strong></div>').join("") :
-        '<div class="empty-state">Belum ada stok diterima.</div>') + '</div></div>' + moduleMessageHtml();
+        '<div class="empty-state">Belum ada stok diterima.</div>') + '</div></div>' +
+      '<div class="module-card"><h4>Kerusakan saat berada di lapak</h4><form id="stockDamageForm" class="module-form">' +
+      '<div class="field"><label>Sumber stok</label><select name="stockReceiptId" required>' + (stock.items || []).map((item) => '<option value="' + escapeHtml(item.stockReceiptId) + '">' + escapeHtml(item.productName + " · " + item.supplierName + " · tersedia " + item.quantityAvailable) + '</option>').join("") + '</select></div>' +
+      '<div class="field"><label>Jumlah rusak</label><input name="quantity" type="number" min="1" step="1" required></div>' +
+      '<div class="field"><label>Alasan kerusakan</label><input name="note" required></div><button class="button button-primary" type="submit">Catat kerusakan</button>' +
+      '<p class="input-help">Kerusakan Beli Putus menjadi kerugian usaha. Kerusakan Titip Jual saat berada di lapak menjadi tanggung jawab lapak.</p></form></div>' + moduleMessageHtml();
 
     const rows = root.querySelector("#stockPlanRows");
     (plan.items || []).forEach((line) => appendPlanRow(root, plan.products || [], plan.agreements || [], line));
@@ -706,6 +711,20 @@
         if (!items.length) throw new Error("Masukkan minimal satu kebutuhan stok.");
         await apiCall("stock.plan.save", { outletId: state.selectedOutletId, businessDate: state.businessDate, items: items });
         renderSuccess("Persiapan stok tersimpan.");
+        await renderEmployeeStock(root);
+      } catch (error) { renderError(error.message); }
+    });
+    if ($("#stockDamageForm")) $("#stockDamageForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      try {
+        await apiCall("stock.damage.record", {
+          outletId: state.selectedOutletId, businessDate: state.businessDate,
+          stockReceiptId: form.querySelector('[name="stockReceiptId"]').value,
+          quantity: form.querySelector('[name="quantity"]').value,
+          damageStage: "AT_OUTLET", note: form.querySelector('[name="note"]').value
+        });
+        renderSuccess("Kerusakan stok berhasil dicatat.");
         await renderEmployeeStock(root);
       } catch (error) { renderError(error.message); }
     });
