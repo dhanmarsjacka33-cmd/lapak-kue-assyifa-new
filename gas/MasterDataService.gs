@@ -466,7 +466,7 @@ function masterAgreementsSave_(context, payload, request) {
       procurement_type: procurementType,
       capital_unit_cost: purchaseCost,
       supplier_entitlement_per_unit: supplierEntitlement,
-      payment_responsible: procurementType === "BUY_PUTUS" ? "OWNER" : "OUTLET",
+      payment_responsible: procurementType === "BUY_PUTUS" ? "OWNER" : (String(payload.paymentResponsible || "OUTLET").toUpperCase() === "OWNER" ? "OWNER" : "OUTLET"),
       leftover_policy: leftoverPolicy,
       damage_at_outlet_responsible: procurementType === "BUY_PUTUS" ? "BUSINESS" : "OUTLET",
       damage_before_acceptance_responsible: procurementType === "BUY_PUTUS" ? "BUSINESS" : "SUPPLIER",
