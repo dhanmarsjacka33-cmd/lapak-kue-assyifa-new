@@ -27,7 +27,8 @@ function operationAssertSessionCurrent_(request, user) {
   const latestUser = dbFindFreshOne_("Users", function (row) {
     return String(row.user_id) === userId;
   });
-  if (!latestUser || !isTrue_(latestUser.is_active)) {
+  if (!latestUser || !isTrue_(latestUser.is_active) ||
+      (typeof authEmployeeIsActive_ === "function" && !authEmployeeIsActive_(latestUser, true))) {
     throw appError_("ACCOUNT_DISABLED", "Akun ini sudah tidak aktif.");
   }
   if (String(latestUser.role) !== String(user.role) ||
