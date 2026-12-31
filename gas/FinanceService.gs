@@ -103,18 +103,20 @@ function financeSupplierPaymentsCreate_(context, payload, request) {
     const supplier = mdFind_("Suppliers", "supplier_id", supplierId);
     if (!supplier || !isTrue_(supplier.is_active)) throw appError_("VALIDATION_ERROR", "Supplier tidak aktif atau tidak ditemukan.");
     const agreement = mdFind_("ProductSupplierTerms", "terms_id", agreementId);
-    if (!agreement || !isTrue_(agreement.is_active) || String(agreement.supplier_id || "") !== supplierId || agreement.procurement_type !== "TITIP_JUAL" || date < dateOnly_(agreement.valid_from) || (agreement.valid_to && date > dateOnly_(agreement.valid_to))) {
+    if (!agreement || String(agreement.supplier_id || "") !== supplierId || agreement.procurement_type !== "TITIP_JUAL") {
       throw appError_("VALIDATION_ERROR", "Pembayaran supplier hanya dapat dikaitkan dengan kesepakatan Titip Jual yang sesuai.");
     }
     const outlet = mdFind_("Outlets", "outlet_id", outletId);
     const account = paidFrom === "OUTLET_WALLET" ?
       mdFind_("MoneyAccounts", "money_account_id", outlet.wallet_account_id) :
-      opEnsureMoneyAccount_("CENTRAL_CASH", "");
+      opEnsureMoneyAccount_(paidFrom, "");
     if (!account) throw appError_("DATABASE_NOT_CONFIGURED", "Akun pembayaran tidak ditemukan.");
     if (opAccountBalance_(account.money_account_id) < amount) throw appError_("BALANCE_EXCEEDED", "Saldo akun pembayaran tidak mencukupi.");
     const payableBalance = opReadCommitted_("SupplierPayablesLedger").filter(function (row) {
       return String(row.supplier_id) === supplierId && String(row.outlet_id) === outletId;
     }).reduce(function (sum, row) { return sum + Number(row.amount_signed || 0); }, 0);
+    if (payableBalance <= 0) throw appError_("NO_OUTSTANDING_PAYABLE", "Supplier ini tidak memiliki kewajiban yang belum dibayar pada lapak tersebut.");
+    if (amount > payableBalance) throw appError_("VALIDATION_ERROR", "Nominal pembayaran melebihi sisa kewajiban supplier pada lapak ini.");
     const paymentId = dbNewId_();
     dbAppendObjects_("SupplierPayments", [{
       supplier_payment_id: paymentId, supplier_id: supplierId, outlet_id: outletId,
