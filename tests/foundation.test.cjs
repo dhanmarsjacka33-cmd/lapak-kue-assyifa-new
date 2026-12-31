@@ -286,6 +286,36 @@ test('a request waiting for the write lock is rejected after its session is revo
   assert.equal(harness.rows.Records, undefined);
 });
 
+test('password change rechecks a fresh, active, unexpired session', () => {
+  let currentSession = {
+    session_id: 'session-auth', user_id: 'user-auth',
+    expires_at: '2027-01-30T12:00:00+07:00', revoked_at: ''
+  };
+  const context = {
+    session: { session_id: 'session-auth' },
+    user: { user_id: 'user-auth' },
+    serverNow_: () => new Date('2026-12-31T12:00:00+07:00'),
+    dbFindFreshOne_: (table, predicate) => table === 'UserSessions' && predicate(currentSession) ? currentSession : null,
+    appError_: (code, message) => Object.assign(new Error(message), { appCode: code })
+  };
+  vm.runInNewContext(readSource('gas/AuthService.gs'), context);
+  assert.equal(context.authAssertSessionActive_(context).session_id, 'session-auth');
+
+  currentSession = Object.assign({}, currentSession, { revoked_at: '2026-12-31T11:59:00+07:00' });
+  assert.throws(
+    () => context.authAssertSessionActive_(context),
+    (error) => error.appCode === 'UNAUTHENTICATED'
+  );
+
+  currentSession = Object.assign({}, currentSession, {
+    revoked_at: '', expires_at: '2026-12-31T11:59:59+07:00'
+  });
+  assert.throws(
+    () => context.authAssertSessionActive_(context),
+    (error) => error.appCode === 'SESSION_EXPIRED'
+  );
+});
+
 test('login attempt reservations are serialized and count every attempt', () => {
   const state = { values: new Map(), acquired: 0, released: 0, ttl: 0 };
   const context = {
