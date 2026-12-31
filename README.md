@@ -2,7 +2,7 @@
 
 Fondasi awal aplikasi manajemen lapak kue pagi berbasis **GitHub Pages + Google Apps Script + Google Sheets**.
 
-> Status: **Foundation / Stage 3.3**. Paket ini mencakup skema database, bridge, login/sesi, pembatasan role dan outlet, operation journal/idempotency helper, halaman PWA awal, CI, dan tes dasar. Ini belum merupakan seluruh modul operasional yang tercantum dalam kontrak API.
+> Status: **Foundation + Master Data / Stage 4.0**. Fondasi mencakup skema, bridge, login/sesi, pembatasan akses, dan operation journal. Master Data mulai tersedia untuk lapak, karyawan, produk, supplier, serta kesepakatan produk–supplier. Modul transaksi operasional masih dalam tahap implementasi dan belum boleh dipakai untuk pencatatan produksi.
 
 ## Arsitektur
 
@@ -29,6 +29,10 @@ Satu Google Spreadsheet pusat (32 tab)
 | Role ADMIN / EMPLOYEE | Pemeriksaan server-side tersedia untuk auth dan daftar outlet |
 | Operation journal PREPARED / COMMITTED | Helper fondasi tersedia; belum dipakai oleh semua action transaksi karena modul transaksi belum dibangun |
 | Bootstrap dan daftar outlet | Implementasi tersedia |
+| Master Data lapak + dompet fisik otomatis | Handler backend tersedia; perlu sinkronisasi ke proyek GAS dan pengujian |
+| Master Data karyawan + akun login + penugasan + tarif | Handler backend tersedia; perlu sinkronisasi ke proyek GAS dan pengujian |
+| Master Data produk dan supplier | Handler backend tersedia; perlu sinkronisasi ke proyek GAS dan pengujian |
+| Kesepakatan Beli Putus / Titip Jual | Handler backend tersedia; perlu sinkronisasi ke proyek GAS dan pengujian |
 | Modul stok, penjualan, alokasi, laporan, kas, supplier, payroll | Kontrak tersedia; handler operasional belum diimplementasikan |
 | Pesanan pelanggan | Sengaja ditahan sebagai fase lanjutan sesuai kontrak |
 
