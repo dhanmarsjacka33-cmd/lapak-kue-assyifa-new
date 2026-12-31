@@ -139,7 +139,7 @@ function financeSupplierPaymentsCreate_(context, payload, request) {
       return String(row.supplier_id) === supplierId && String(row.outlet_id) === outletId;
     });
     const paidByEntry = {};
-    dbReadObjects_("SupplierPaymentLines").forEach(function (line) {
+    opReadCommitted_("SupplierPaymentLines").forEach(function (line) {
       if (line.payable_entry_id) {
         const id = String(line.payable_entry_id);
         paidByEntry[id] = (paidByEntry[id] || 0) + Number(line.amount || 0);
@@ -318,7 +318,7 @@ function financeDashboardSummary_(context, payload) {
   const outlets = outletId ? [mdFind_("Outlets", "outlet_id", outletId)] : dbReadObjects_("Outlets").filter(function (row) { return isTrue_(row.is_active); });
   const results = outlets.filter(Boolean).map(function (outlet) {
     const day = opFindOutletDay_(outlet.outlet_id, date);
-    const sales = day ? dbReadObjects_("DailySales").filter(function (row) { return String(row.outlet_day_id) === String(day.outlet_day_id) && ["DRAFT", "SUBMITTED", "APPROVED"].indexOf(String(row.status)) >= 0; }).sort(function (a, b) { return String(b.created_at).localeCompare(String(a.created_at)); })[0] : null;
+    const sales = day ? opReadCommitted_("DailySales").filter(function (row) { return String(row.outlet_day_id) === String(day.outlet_day_id) && ["DRAFT", "SUBMITTED", "APPROVED"].indexOf(String(row.status)) >= 0; }).sort(function (a, b) { return String(b.created_at).localeCompare(String(a.created_at)); })[0] : null;
     const stock = opStockForOutlet_(outlet.outlet_id);
     return {
       outletId: outlet.outlet_id, outletName: outlet.outlet_name,
@@ -357,20 +357,20 @@ function financeProfitForOutletPeriod_(outletId, fromDate, toDate) {
     const day = dayMap[id];
     if (String(day.outlet_id) === String(outletId) && dateOnly_(day.business_date) >= fromDate && dateOnly_(day.business_date) <= toDate && day.status === "CLOSED") dayIds[id] = true;
   });
-  const approvedSales = dbReadObjects_("DailySales").filter(function (row) { return dayIds[String(row.outlet_day_id)] && row.status === "APPROVED"; });
+  const approvedSales = opReadCommitted_("DailySales").filter(function (row) { return dayIds[String(row.outlet_day_id)] && row.status === "APPROVED"; });
   const salesIds = {};
   approvedSales.forEach(function (row) { salesIds[String(row.daily_sales_id)] = true; });
   const revenue = approvedSales.reduce(function (sum, row) { return sum + Number(row.gross_sales_amount || 0); }, 0);
-  const receipts = dbReadObjects_("StockReceipts").filter(function (row) { return dayIds[String(row.outlet_day_id)] && String(row.outlet_id) === String(outletId); });
+  const receipts = opReadCommitted_("StockReceipts").filter(function (row) { return dayIds[String(row.outlet_day_id)] && String(row.outlet_id) === String(outletId); });
   const buyPutusCost = receipts.filter(function (row) { return row.procurement_type_snapshot === "BUY_PUTUS"; }).reduce(function (sum, row) {
     return sum + Number(row.qty_received || 0) * Number(row.capital_unit_cost_snapshot || 0);
   }, 0);
   const receiptMap = {};
   receipts.forEach(function (row) { receiptMap[String(row.receipt_id)] = row; });
-  const lines = dbReadObjects_("DailySalesLines").filter(function (row) { return salesIds[String(row.daily_sales_id)]; });
+  const lines = opReadCommitted_("DailySalesLines").filter(function (row) { return salesIds[String(row.daily_sales_id)]; });
   const lineIds = {};
   lines.forEach(function (row) { lineIds[String(row.sales_line_id)] = true; });
-  const allocations = dbReadObjects_("SalesSourceAllocations").filter(function (row) {
+  const allocations = opReadCommitted_("SalesSourceAllocations").filter(function (row) {
     return lineIds[String(row.sales_line_id)] && receiptMap[String(row.receipt_id)];
   });
   const supplierRights = allocations.filter(function (row) { return row.procurement_type_snapshot === "TITIP_JUAL"; }).reduce(function (sum, row) {
@@ -384,7 +384,7 @@ function financeProfitForOutletPeriod_(outletId, fromDate, toDate) {
     return sum + Math.abs(Number(row.qty_delta || 0)) * Number(receipt.capital_unit_cost_snapshot || 0);
   }, 0);
   const outletDamageUnits = movements.filter(function (row) { return row.movement_type === "DAMAGED" && row.responsible_party === "OUTLET"; }).reduce(function (sum, row) { return sum + Math.abs(Number(row.qty_delta || 0)); }, 0);
-  const expenses = dbReadObjects_("Expenses").filter(function (row) { return dayIds[String(row.outlet_day_id)]; }).reduce(function (sum, row) { return sum + Number(row.amount || 0); }, 0);
+  const expenses = opReadCommitted_("Expenses").filter(function (row) { return dayIds[String(row.outlet_day_id)]; }).reduce(function (sum, row) { return sum + Number(row.amount || 0); }, 0);
   return {
     revenue: revenue, buyPutusCapitalCost: buyPutusCost,
     buyPutusLeftoverLossIncluded: buyPutusLeftoverLoss,
