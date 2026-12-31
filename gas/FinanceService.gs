@@ -196,9 +196,12 @@ function financeCashSummaryGet_(context, payload) {
   if (fromDate > toDate) throw appError_("VALIDATION_ERROR", "Tanggal awal tidak boleh melebihi tanggal akhir.");
   const outlet = mdFind_("Outlets", "outlet_id", outletId);
   const wallet = mdFind_("MoneyAccounts", "money_account_id", outlet.wallet_account_id);
-  const qris = opEnsureMoneyAccount_("QRIS_CLEARING", outletId);
-  const walletRows = opReadCommitted_("MoneyLedger").filter(function (row) { return String(row.money_account_id) === String(wallet.money_account_id); });
-  const qrisRows = opReadCommitted_("MoneyLedger").filter(function (row) { return String(row.money_account_id) === String(qris.money_account_id); });
+  const qris = dbFindOne_("MoneyAccounts", function (row) {
+    return row.account_type === "QRIS_CLEARING" && String(row.outlet_id) === outletId && isTrue_(row.is_active);
+  });
+  const moneyRows = opReadCommitted_("MoneyLedger");
+  const walletRows = moneyRows.filter(function (row) { return String(row.money_account_id) === String(wallet.money_account_id); });
+  const qrisRows = qris ? moneyRows.filter(function (row) { return String(row.money_account_id) === String(qris.money_account_id); }) : [];
   const dayMap = {};
   dbReadObjects_("OutletDays").forEach(function (day) { dayMap[String(day.outlet_day_id)] = day; });
   function rangeTotals(rows) {
