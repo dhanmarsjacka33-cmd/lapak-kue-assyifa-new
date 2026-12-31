@@ -253,12 +253,25 @@ function financeDashboardSummary_(context, payload) {
       quantitySold: sales ? Number(sales.total_qty_sold || 0) : 0,
       stockUnits: stock.reduce(function (sum, item) { return sum + item.quantityAvailable; }, 0),
       productsInStock: stock.length,
-      physicalWallet: opAccountBalance_(outlet.wallet_account_id)
+      physicalWallet: opAccountBalance_(outlet.wallet_account_id),
+      profit: financeProfitForOutletPeriod_(outlet.outlet_id, date, date)
     };
   });
+  const totalProfit = results.reduce(function (sum, item) { return sum + Number(item.profit.operatingProfit || 0); }, 0);
   const pendingReports = String(context.user.role) === "ADMIN" ? opReadCommitted_("DailyReports").filter(function (row) { return row.status === "SUBMITTED"; }).length : 0;
   const myEarnings = String(context.user.role) === "EMPLOYEE" ? payrollEmployeeBalance_(context.user.employee_id) : null;
-  return { businessDate: date, outlets: results, pendingReports: pendingReports, myEarningsBalance: myEarnings };
+  return {
+    businessDate: date, outlets: results, pendingReports: pendingReports,
+    totals: {
+      grossSales: results.reduce(function (sum, item) { return sum + item.grossSales; }, 0),
+      physicalWallet: results.reduce(function (sum, item) { return sum + item.physicalWallet; }, 0),
+      operatingProfit: totalProfit,
+      buyPutusCapitalCost: results.reduce(function (sum, item) { return sum + Number(item.profit.buyPutusCapitalCost || 0); }, 0),
+      supplierRights: results.reduce(function (sum, item) { return sum + Number(item.profit.supplierRights || 0); }, 0),
+      operationalExpenses: results.reduce(function (sum, item) { return sum + Number(item.profit.operationalExpenses || 0); }, 0)
+    },
+    pendingReports: pendingReports, myEarningsBalance: myEarnings
+  };
 }
 
 
