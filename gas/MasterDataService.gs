@@ -179,7 +179,11 @@ function masterEmployeesSave_(context, payload, request) {
     });
 
     const loginIdentifier = normalizeLogin_(payload.loginIdentifier || payload.username || "");
-    const initialPassword = payload.initialPassword || payload.password || "";
+    const passwordInput = payload.initialPassword !== undefined ? payload.initialPassword : payload.password;
+    if (passwordInput !== undefined && passwordInput !== null && typeof passwordInput !== "string") {
+      throw appError_("VALIDATION_ERROR", "Password awal harus berupa teks.");
+    }
+    const initialPassword = passwordInput || "";
     const employees = dbReadObjects_("Employees");
     const existing = employeeId ? mdFind_("Employees", "employee_id", employeeId) : null;
     if (employeeId && !existing) throw appError_("NOT_FOUND", "Karyawan tidak ditemukan.");
@@ -195,7 +199,9 @@ function masterEmployeesSave_(context, payload, request) {
       throw appError_("VALIDATION_ERROR", "Login dan password awal wajib diisi untuk akun karyawan baru.");
     }
     if (!existing && employeeUser) throw appError_("VALIDATION_ERROR", "Akun karyawan sudah ada.");
-    if (initialPassword && String(initialPassword).length < 10) throw appError_("VALIDATION_ERROR", "Password awal minimal 10 karakter.");
+    if (initialPassword && (initialPassword.length < 10 || initialPassword.length > 256)) {
+      throw appError_("VALIDATION_ERROR", "Password awal harus terdiri dari 10–256 karakter.");
+    }
 
     const id = existing ? employeeId : dbNewId_();
     const employeeCode = existing ? String(existing.employee_code) : mdNextCode_("Employees", "employee_code", "KRY");
@@ -218,7 +224,7 @@ function masterEmployeesSave_(context, payload, request) {
       const patch = { display_name: name, is_active: active };
       if (loginIdentifier) patch.login_identifier = loginIdentifier;
       if (initialPassword) {
-        const newCredentials = createPasswordHash_(String(initialPassword));
+        const newCredentials = createPasswordHash_(initialPassword);
         patch.password_hash = newCredentials.hash;
         patch.password_salt = newCredentials.salt;
       }
