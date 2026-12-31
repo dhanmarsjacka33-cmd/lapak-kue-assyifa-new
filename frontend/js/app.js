@@ -1528,10 +1528,22 @@
             '<div class="metric"><small>Kas seharusnya</small><strong>' + money(cash.expected) + '</strong></div>' +
             '<div class="metric"><small>Kas aktual</small><strong>' + money(cash.actual) + '</strong></div>' +
             '<div class="metric"><small>Selisih kas</small><strong>' + money(cash.difference) + '</strong></div></div>' +
-            '<h4>Rincian penjualan per produk</h4><div class="data-list">' +
-            (lines.length ? lines.map((line) => '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(line.productName || "Produk") + '</strong><small>' + Number(line.quantity || 0) + ' unit × ' + money(line.unitPrice) + '</small></div><strong>' + money(line.gross) + '</strong></div>').join("") : '<div class="empty-state">Tidak ada baris penjualan.</div>') +
-            '</div><h4>Rekonsiliasi stok per sumber</h4><div class="data-list">' +
-            sources.map((item) => '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(item.productName) + '</strong><small>' + escapeHtml(item.supplierName) + ' · Awal ' + item.quantityBeforeClose + ' · Terjual ' + item.quantitySold + ' · Sisa ' + item.quantityRemaining + ' · Retur ' + item.quantityReturned + '</small></div><span class="status-chip">' + escapeHtml(item.disposition) + '</span></div>').join("") +
+            '<div class="report-detail-filter"><div class="section-heading"><div><h4>Telusuri rincian laporan</h4><p>Filter produk, supplier, dan jenis pengadaan tanpa kehilangan rincian sumber.</p></div></div>' +
+            '<div class="filters">' +
+              '<div class="field"><label>Produk</label><select id="reportProductFilter"><option value="">Semua produk</option>' +
+                Array.from(new Set(lines.map((line) => String(line.productName || "Produk")))).sort().map((name) => '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + '</option>').join("") +
+              '</select></div>' +
+              '<div class="field"><label>Supplier / sumber</label><select id="reportSupplierFilter"><option value="">Semua supplier</option>' +
+                Array.from(new Set(sources.map((item) => String(item.supplierName || "Tanpa nama")))).sort().map((name) => '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + '</option>').join("") +
+              '</select></div>' +
+              '<div class="field"><label>Jenis pengadaan</label><select id="reportProcurementFilter"><option value="">Semua jenis</option>' +
+                Array.from(new Set(sources.map((item) => String(item.procurementType || "")))).filter(Boolean).sort().map((type) => '<option value="' + escapeHtml(type) + '">' + escapeHtml(type === "BUY_PUTUS" ? "Beli Putus" : "Titip Jual") + '</option>').join("") +
+              '</select></div>' +
+            '</div></div>' +
+            '<h4>Rincian penjualan per produk</h4><div class="data-list" id="reportProductRows">' +
+            (lines.length ? lines.map((line) => '<div class="data-row report-product-row" data-product-name="' + escapeHtml(String(line.productName || "Produk").toLocaleLowerCase("id")) + '"><div class="data-row-main"><strong>' + escapeHtml(line.productName || "Produk") + '</strong><small>' + Number(line.quantity || 0) + ' unit × ' + money(line.unitPrice) + '</small></div><strong>' + money(line.gross) + '</strong></div>').join("") : '<div class="empty-state">Tidak ada baris penjualan.</div>') +
+            '</div><h4>Rekonsiliasi stok per sumber</h4><div class="data-list" id="reportSourceRows">' +
+            sources.map((item) => '<div class="data-row report-source-row" data-product-name="' + escapeHtml(String(item.productName || "").toLocaleLowerCase("id")) + '" data-supplier-name="' + escapeHtml(String(item.supplierName || "").toLocaleLowerCase("id")) + '" data-procurement-type="' + escapeHtml(String(item.procurementType || "")) + '"><div class="data-row-main"><strong>' + escapeHtml(item.productName) + '</strong><small>' + escapeHtml(item.supplierName) + ' · ' + (item.procurementType === "BUY_PUTUS" ? "Beli Putus" : "Titip Jual") + ' · Awal ' + item.quantityBeforeClose + ' · Terjual ' + item.quantitySold + ' · Sisa ' + item.quantityRemaining + ' · Retur ' + item.quantityReturned + '</small></div><span class="status-chip">' + escapeHtml(item.disposition) + '</span></div>').join("") +
             '</div><div class="callout">' + (issues.length ? "Ada " + issues.length + " kendala rekonsiliasi yang harus diperbaiki." : "Tidak ada kendala rekonsiliasi yang menghalangi pemeriksaan.") +
             (warnings.length ? " Terdapat " + warnings.length + " peringatan yang perlu ditinjau Admin." : "") +
             (cash.note ? " Keterangan selisih kas: " + escapeHtml(cash.note) : "") + '</div>' +
@@ -1541,6 +1553,24 @@
               '</div>' : '') +
             '<div class="field"><label>Catatan Admin</label><textarea id="adminReportNote" placeholder="Wajib bila ada selisih retur."></textarea></div>' +
             (detail.status === "SUBMITTED" ? '<div class="form-actions"><button class="button button-primary" type="button" id="approveReportButton">Setujui laporan</button><button class="button button-quiet" type="button" id="rejectReportButton">Minta koreksi</button></div>' : '<div class="callout">Laporan tidak lagi menunggu persetujuan.</div>');
+            const productFilter = panel.querySelector("#reportProductFilter");
+            const supplierFilter = panel.querySelector("#reportSupplierFilter");
+            const procurementFilter = panel.querySelector("#reportProcurementFilter");
+            function applyReportDetailFilters() {
+              const product = String(productFilter && productFilter.value || "").toLocaleLowerCase("id");
+              const supplier = String(supplierFilter && supplierFilter.value || "").toLocaleLowerCase("id");
+              const procurement = String(procurementFilter && procurementFilter.value || "");
+              panel.querySelectorAll(".report-product-row").forEach((row) => {
+                row.classList.toggle("hidden", Boolean(product && row.dataset.productName !== product));
+              });
+              panel.querySelectorAll(".report-source-row").forEach((row) => {
+                const matchesProduct = !product || row.dataset.productName === product;
+                const matchesSupplier = !supplier || row.dataset.supplierName === supplier;
+                const matchesProcurement = !procurement || row.dataset.procurementType === procurement;
+                row.classList.toggle("hidden", !(matchesProduct && matchesSupplier && matchesProcurement));
+              });
+            }
+            [productFilter, supplierFilter, procurementFilter].filter(Boolean).forEach((control) => control.addEventListener("change", applyReportDetailFilters));
           if ($("#approveReportButton")) $("#approveReportButton").addEventListener("click", async () => {
             try {
               await apiCall("dailyReport.approve", { reportId: detail.reportId, note: $("#adminReportNote").value });

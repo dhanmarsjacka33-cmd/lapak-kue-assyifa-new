@@ -510,3 +510,16 @@ test('Admin dashboard prioritizes report attention before business KPIs', () => 
   assert.match(dashboard, /outlet-grid/);
   assert.match(dashboard, /Kas gabungan tersedia/);
 });
+
+
+test('Admin report detail supports product, supplier and procurement-type drill-down filters', () => {
+  const app = read('frontend/js/app.js');
+  const css = read('frontend/styles.css');
+  assert.match(app, /id="reportProductFilter"/);
+  assert.match(app, /id="reportSupplierFilter"/);
+  assert.match(app, /id="reportProcurementFilter"/);
+  assert.match(app, /function applyReportDetailFilters\(\)/);
+  assert.match(app, /report-source-row/);
+  assert.match(app, /report-product-row/);
+  assert.match(css, /\.report-detail-filter/);
+});
