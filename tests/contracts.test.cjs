@@ -116,7 +116,7 @@ test('master data API actions are implemented and routed', () => {
 test('operations service implements routed attendance, stock, sales and report actions', () => {
   const router = fs.readFileSync(path.join(root, 'gas/ApiRouter.gs'), 'utf8');
   const service = fs.readFileSync(path.join(root, 'gas/OperationsService.gs'), 'utf8');
-  for (const action of ['attendance.clockIn', 'attendance.clockOut', 'attendance.mine', 'stock.receive', 'stock.available', 'stock.damage.record', 'sales.draft.get', 'sales.draft.save', 'dailyReport.stockDisposition.save', 'dailyReport.submit', 'dailyReport.review', 'dailyReport.approve', 'dailyReport.reject', 'reports.daily.list', 'reports.supplier.get']) {
+  for (const action of ['attendance.clockIn', 'attendance.clockOut', 'attendance.mine', 'attendance.list', 'stock.receive', 'stock.available', 'stock.damage.record', 'sales.draft.get', 'sales.draft.save', 'dailyReport.stockDisposition.save', 'dailyReport.submit', 'dailyReport.review', 'dailyReport.approve', 'dailyReport.reject', 'reports.daily.list', 'reports.supplier.get']) {
     assert.ok(router.includes('action === "' + action + '"'), 'API route missing: ' + action);
   }
   for (const fn of ['opAttendanceClockIn_', 'opAttendanceClockOut_', 'opAttendanceMine_', 'opStockReceive_', 'opStockAvailable_', 'opStockDamage_', 'opSalesDraftGet_', 'opSalesDraftSave_', 'opStockDispositionSave_', 'opDailyReportSubmit_', 'opDailyReportReview_', 'opDailyReportApprove_', 'opDailyReportReject_', 'opReportsDailyList_', 'opReportsSupplierGet_']) {
@@ -187,4 +187,11 @@ test('employee workflows and role based frontend have matching destinations', ()
   for (const action of ['stock.plan.get', 'stock.plan.save', 'stock.receive', 'stock.damage.record', 'sales.draft.save', 'dailyReport.stockDisposition.save', 'dailyReport.submit', 'supplierPayments.create', 'expenses.create', 'cash.movement.create', 'cashAdvance.request', 'earnings.mine', 'earnings.withdrawal.request', 'orders.create', 'orders.status.update', 'orders.cancel']) {
     assert.ok(app.includes('"' + action + '"'), 'Frontend workflow missing: ' + action);
   }
+});
+
+test('admin service handlers exist for attendance review and supplier balances', () => {
+  const attendance = fs.readFileSync(path.join(root, 'gas/AttendanceAdminService.gs'), 'utf8');
+  const finance = fs.readFileSync(path.join(root, 'gas/FinanceService.gs'), 'utf8');
+  assert.ok(attendance.includes('function opAttendanceList_'));
+  assert.ok(finance.includes('function financeSupplierPayablesList_'));
 });
