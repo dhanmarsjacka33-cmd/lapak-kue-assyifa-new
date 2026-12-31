@@ -13,6 +13,7 @@ const IMPLEMENTED_ACTIONS = Object.freeze([
   "supplierPayments.create", "cash.movement.create", "cash.summary.get",
   "cashAdvance.request", "cashAdvance.review", "cashAdvance.decide", "cashAdvance.disburse",
   "earnings.mine", "earnings.adjust", "earnings.withdrawal.request", "earnings.withdrawal.pay",
+  "orders.create", "orders.list", "orders.status.update", "orders.cancel",
   "dashboard.summary.get", "reports.daily.list", "reports.supplier.get"
 ]);
 
@@ -100,6 +101,10 @@ function routeRequest_(request) {
   if (action === "earnings.withdrawal.request") return payrollWithdrawalRequest_(context, request.payload || {}, request);
   if (action === "earnings.withdrawal.pay") return payrollWithdrawalPay_(context, request.payload || {}, request);
   if (action === "earnings.withdrawal.reject") return payrollWithdrawalReject_(context, request.payload || {}, request);
+  if (action === "orders.create") return ordersCreate_(context, request.payload || {}, request);
+  if (action === "orders.list") return { orders: ordersList_(context, request.payload || {}) };
+  if (action === "orders.status.update") return ordersUpdateStatus_(context, request.payload || {}, request);
+  if (action === "orders.cancel") return ordersCancel_(context, request.payload || {}, request);
   if (action === "dashboard.summary.get") return financeDashboardSummary_(context, request.payload || {});
 
   throw appError_("FEATURE_NOT_READY", "Fitur ini belum diaktifkan. Fondasi autentikasi dan database sedang diuji terlebih dahulu.");
