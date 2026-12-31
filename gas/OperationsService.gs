@@ -172,7 +172,7 @@ function opAttendanceClockOut_(context, payload, request) {
     if (attendance.status !== "OPEN") throw appError_("VALIDATION_ERROR", "Absensi sudah diselesaikan.");
     const note = mdText_(payload.note, "Catatan", 300, false);
     const now = serverTimeIso_();
-    dbUpdateByKey_("Attendances", "attendance_id", id, { clock_out_at: now, status: "COMPLETED", note: note });
+    dbUpdateRequired_("Attendances", "attendance_id", id, { clock_out_at: now, status: "COMPLETED", note: note });
     auditLog_(context.user.user_id, "attendance.clockOut", "Attendances", id, attendance, { status: "COMPLETED", note: note }, requestId);
     return { attendanceId: id, clockOutAt: now, status: "COMPLETED" };
   });
@@ -241,7 +241,7 @@ function opStockReceive_(context, payload, request) {
       qty_rejected: rejected, discrepancy_reason: mdText_(payload.discrepancyReason, "Alasan selisih penerimaan", 500, false),
       stock_plan_line_id: planLine ? planLineId : ""
     }]);
-    if (planLine) dbUpdateByKey_("StockPlanLines", "plan_line_id", planLineId, {
+    if (planLine) dbUpdateRequired_("StockPlanLines", "plan_line_id", planLineId, {
       qty_received: previouslyReceived + quantity,
       qty_damaged_before_acceptance: previouslyDamaged + damagedBefore,
       qty_rejected: previouslyRejected + rejected
@@ -365,7 +365,7 @@ function opSalesDraftSave_(context, payload, request) {
     const previousDraft = opReadCommitted_("DailySales").filter(function (row) {
       return String(row.outlet_day_id) === String(day.outlet_day_id) && row.status === "DRAFT";
     });
-    previousDraft.forEach(function (row) { dbUpdateByKey_("DailySales", "daily_sales_id", row.daily_sales_id, { status: "SUPERSEDED" }); });
+    previousDraft.forEach(function (row) { dbUpdateRequired_("DailySales", "daily_sales_id", row.daily_sales_id, { status: "SUPERSEDED" }); });
     const salesId = dbNewId_();
     dbAppendObjects_("DailySales", [{
       daily_sales_id: salesId, outlet_day_id: day.outlet_day_id,
@@ -520,7 +520,7 @@ function opStockDispositionSave_(context, payload, request) {
     const cashExpected = opAccountBalance_(wallet.money_account_id) + cashSales;
     const cashDifference = cashActual - cashExpected;
     if (cashDifference !== 0 && !cashDifferenceNote) throw appError_("VALIDATION_ERROR", "Keterangan selisih uang fisik wajib diisi.");
-    dbUpdateByKey_("OutletDays", "outlet_day_id", day.outlet_day_id, {
+    dbUpdateRequired_("OutletDays", "outlet_day_id", day.outlet_day_id, {
       cash_expected_amount: cashExpected, cash_actual_amount: cashActual,
       cash_difference_amount: cashDifference, cash_difference_note: cashDifferenceNote
     });
@@ -595,8 +595,8 @@ function opDailyReportSubmit_(context, payload, request) {
       reviewed_by: "", reviewed_at: "", rejection_reason: "", locked_at: "",
       snapshot_json: JSON.stringify(snapshot), request_id: requestId
     }]);
-    dbUpdateByKey_("DailySales", "daily_sales_id", sales.daily_sales_id, { status: "SUBMITTED" });
-    dbUpdateByKey_("OutletDays", "outlet_day_id", day.outlet_day_id, { status: "CLOSING" });
+    dbUpdateRequired_("DailySales", "daily_sales_id", sales.daily_sales_id, { status: "SUBMITTED" });
+    dbUpdateRequired_("OutletDays", "outlet_day_id", day.outlet_day_id, { status: "CLOSING" });
     auditLog_(context.user.user_id, "dailyReport.submitted", "DailyReports", reportId, null, { revision: revision, stockSources: reconciliation.sources.length, cashDifference: Number(day.cash_difference_amount || 0) }, requestId);
     return { reportId: reportId, revision: revision, status: "SUBMITTED", grossSalesAmount: snapshot.grossSalesAmount, totalQtySold: snapshot.totalQtySold, cashDifference: Number(day.cash_difference_amount || 0) };
   });
@@ -696,7 +696,7 @@ function opPostApprovedSales_(context, day, sales, requestId) {
   payments.forEach(function (payment) {
     const account = payment.channel === "CASH" ? wallet : qris;
     const moneyId = opAppendMoney_(account.money_account_id, day.outlet_day_id, "SALES_RECEIPT", "IN", Number(payment.amount || 0), payment.channel, "DAILY_SALES", sales.daily_sales_id, context.user.user_id, requestId);
-    dbUpdateByKey_("DailyPaymentBreakdown", "payment_breakdown_id", payment.payment_breakdown_id, { money_entry_id: moneyId });
+    dbUpdateRequired_("DailyPaymentBreakdown", "payment_breakdown_id", payment.payment_breakdown_id, { money_entry_id: moneyId });
   });
   const reconciliation = opBuildStockReconciliation_(day.outlet_id, day.outlet_day_id, sales.daily_sales_id);
   if (reconciliation.issues.length) throw appError_("STOCK_RECONCILIATION_MISMATCH", "Stok tidak cocok ketika Admin menyetujui laporan.");
@@ -793,13 +793,13 @@ function opDailyReportApprove_(context, payload, request) {
     if (returnShortages.length && !note) throw appError_("VALIDATION_ERROR", "Admin wajib memberi catatan saat menyetujui selisih retur supplier.");
     const earningEntries = opAccrueAttendance_(context, day, requestId);
     const now = serverTimeIso_();
-    dbUpdateByKey_("DailySales", "daily_sales_id", sales.daily_sales_id, { status: "APPROVED" });
-    dbUpdateByKey_("DailyReports", "daily_report_id", reportId, {
+    dbUpdateRequired_("DailySales", "daily_sales_id", sales.daily_sales_id, { status: "APPROVED" });
+    dbUpdateRequired_("DailyReports", "daily_report_id", reportId, {
       status: "APPROVED", reviewed_by: context.user.user_id,
       reviewed_at: now, locked_at: now,
       snapshot_json: JSON.stringify({ report: snapshot, adminNote: note, approvedDispositions: dispositions })
     });
-    dbUpdateByKey_("OutletDays", "outlet_day_id", day.outlet_day_id, {
+    dbUpdateRequired_("OutletDays", "outlet_day_id", day.outlet_day_id, {
       status: "CLOSED", closed_by: context.user.user_id, closed_at: now
     });
     auditLog_(context.user.user_id, "dailyReport.approved", "DailyReports", reportId, { status: report.status }, { status: "APPROVED", earningEntries: earningEntries.length }, requestId);
@@ -817,12 +817,12 @@ function opDailyReportReject_(context, payload, request) {
     const day = mdFind_("OutletDays", "outlet_day_id", report.outlet_day_id);
     const snapshot = JSON.parse(report.snapshot_json || "{}");
     const sales = snapshot.dailySalesId ? mdFind_("DailySales", "daily_sales_id", snapshot.dailySalesId) : null;
-    dbUpdateByKey_("DailyReports", "daily_report_id", reportId, {
+    dbUpdateRequired_("DailyReports", "daily_report_id", reportId, {
       status: "REJECTED", reviewed_by: context.user.user_id,
       reviewed_at: serverTimeIso_(), rejection_reason: reason
     });
-    if (sales) dbUpdateByKey_("DailySales", "daily_sales_id", sales.daily_sales_id, { status: "DRAFT" });
-    if (day) dbUpdateByKey_("OutletDays", "outlet_day_id", day.outlet_day_id, { status: "OPEN" });
+    if (sales) dbUpdateRequired_("DailySales", "daily_sales_id", sales.daily_sales_id, { status: "DRAFT" });
+    if (day) dbUpdateRequired_("OutletDays", "outlet_day_id", day.outlet_day_id, { status: "OPEN" });
     auditLog_(context.user.user_id, "dailyReport.rejected", "DailyReports", reportId, { status: report.status }, { status: "REJECTED", reason: reason }, requestId);
     return { reportId: reportId, status: "REJECTED", reason: reason };
   });
@@ -992,13 +992,13 @@ function opStockPlanSave_(context, payload, request) {
         terms_id: agreementId, qty_planned: quantity, qty_received: alreadyReceived,
         notes: mdText_(item.notes, "Catatan rencana", 300, false), request_id: requestId
       };
-      if (old) dbUpdateByKey_("StockPlanLines", "plan_line_id", lineId, line);
+      if (old) dbUpdateRequired_("StockPlanLines", "plan_line_id", lineId, line);
       else dbAppendObjects_("StockPlanLines", [line]);
       saved.push({ planLineId: lineId, productId: productId, agreementId: agreementId, quantityPlanned: quantity, quantityReceived: alreadyReceived });
     });
     existingLines.forEach(function (old) {
       const key = String(old.product_id) + "|" + String(old.terms_id);
-      if (!incomingKeys[key] && Number(old.qty_received || 0) === 0) dbUpdateByKey_("StockPlanLines", "plan_line_id", old.plan_line_id, { qty_planned: 0, notes: "Dihapus dari daftar persiapan" });
+      if (!incomingKeys[key] && Number(old.qty_received || 0) === 0) dbUpdateRequired_("StockPlanLines", "plan_line_id", old.plan_line_id, { qty_planned: 0, notes: "Dihapus dari daftar persiapan" });
     });
     auditLog_(context.user.user_id, "stock.plan.saved", "StockPlans", plan.stock_plan_id, null, { outletId: outletId, businessDate: date, items: saved.length }, requestId);
     return { planId: plan.stock_plan_id, outletDayId: day.outlet_day_id, status: "DRAFT", items: saved };
