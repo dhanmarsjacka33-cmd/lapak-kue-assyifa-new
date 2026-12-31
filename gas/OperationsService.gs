@@ -575,10 +575,6 @@ function opDailyReportSubmit_(context, payload, request) {
       return String(row.outlet_day_id) === String(day.outlet_day_id) && row.status === "DRAFT";
     }).sort(function (a, b) { return String(b.created_at).localeCompare(String(a.created_at)); })[0];
     if (!sales) throw appError_("VALIDATION_ERROR", "Simpan rekap penjualan terlebih dahulu, termasuk bila tidak ada penjualan.");
-    const openAttendance = dbReadObjects_("Attendances").filter(function (row) {
-      return String(row.outlet_day_id) === String(day.outlet_day_id) && row.status === "OPEN";
-    });
-    if (openAttendance.length) throw appError_("VALIDATION_ERROR", "Masih ada karyawan yang belum melakukan clock-out.");
     if (day.cash_actual_amount === "" || day.cash_actual_amount === null || day.cash_actual_amount === undefined) {
       throw appError_("VALIDATION_ERROR", "Hitung dan simpan uang fisik aktual sebelum mengirim laporan.");
     }
@@ -787,6 +783,10 @@ function opDailyReportApprove_(context, payload, request) {
     const snapshot = JSON.parse(report.snapshot_json || "{}");
     const sales = mdFind_("DailySales", "daily_sales_id", snapshot.dailySalesId);
     if (!day || !sales || sales.status !== "SUBMITTED") throw appError_("REPORT_NOT_REVIEWABLE", "Data penjualan atau hari operasional tidak sesuai.");
+    const openAttendance = dbReadObjects_("Attendances").filter(function (row) {
+      return String(row.outlet_day_id) === String(day.outlet_day_id) && row.status === "OPEN";
+    });
+    if (openAttendance.length) throw appError_("VALIDATION_ERROR", "Belum semua karyawan melakukan absen keluar. Minta karyawan menyelesaikan absensi sebelum laporan disetujui.");
     opPostApprovedSales_(context, day, sales, requestId);
     const dispositions = opFinalizeDispositions_(context, day, sales, requestId);
     const returnShortages = dispositions.filter(function (item) { return Number(item.shortage || 0) > 0; });
