@@ -784,12 +784,29 @@
   }
 
   async function renderEmployeeClosing(root) {
-    const draft = await apiCall("sales.draft.get", { outletId: state.selectedOutletId, businessDate: state.businessDate });
+    const [draft, categories, payableData] = await Promise.all([
+      apiCall("sales.draft.get", { outletId: state.selectedOutletId, businessDate: state.businessDate }),
+      apiCall("expenseCategories.list", { activeOnly: true }),
+      apiCall("supplierPayables.list", { outletId: state.selectedOutletId })
+    ]);
     const stock = draft.stock || [];
-    root.innerHTML = moduleHeader("Rekap akhir hari", "Hitung sisa berdasarkan sumber stok. Sistem akan menghitung terjual tanpa FIFO.") +
+    const suppliersDue = payableData.suppliers || [];
+    root.innerHTML = moduleHeader("Rekap akhir hari", "Selesaikan pengeluaran dan pembayaran, lalu hitung sisa stok serta uang tunai fisik.") +
+      '<div class="module-card"><h4>Pengeluaran operasional</h4><form id="employeeExpenseForm" class="module-form">' +
+      '<div class="field"><label>Kategori pengeluaran</label><select name="categoryId" required>' + (categories.categories || []).map((item) => '<option value="' + escapeHtml(item.categoryId) + '">' + escapeHtml(item.name) + '</option>').join("") + '</select></div>' +
+      '<div class="inline-fields"><div class="field"><label>Nominal (Rupiah)</label><input name="amount" type="number" min="1" step="1" required></div><div class="field"><label>Sumber uang</label><select disabled><option>Dompet fisik lapak</option></select></div></div>' +
+      '<div class="field"><label>Keterangan</label><input name="note" required></div><button class="button button-primary" type="submit">Catat pengeluaran</button></form></div>' +
+      '<div class="module-card"><h4>Pembayaran supplier Titip Jual</h4>' +
+      (suppliersDue.length ? '<form id="employeeSupplierPaymentForm" class="module-form"><div class="field"><label>Supplier yang masih memiliki tagihan</label><select name="supplierId" required>' +
+        suppliersDue.map((item) => '<option value="' + escapeHtml(item.supplierId) + '" data-outstanding="' + Number(item.outstandingAmount) + '">' + escapeHtml(item.supplierName + " · sisa " + money(item.outstandingAmount)) + '</option>').join("") +
+        '</select></div><div class="field"><label>Nominal dibayar (Rupiah)</label><input name="amount" type="number" min="1" step="1" required></div>' +
+        '<div class="field"><label>Catatan</label><input name="note" type="text" placeholder="Opsional"></div><p class="input-help">Pembayaran mengurangi dompet lapak dan kewajiban supplier. Hak supplier pada laba tidak dikurangi lagi.</p><button class="button button-primary" type="submit">Simpan pembayaran supplier</button></form>' :
+        '<div class="empty-state">Belum ada kewajiban supplier Titip Jual yang menunggu pembayaran.</div>') + '</div>' +
+      '<div class="module-card"><h4>Setor uang tunai ke pusat</h4><form id="employeeRemitForm" class="module-form"><div class="field"><label>Nominal setoran (Rupiah)</label><input name="amount" type="number" min="1" step="1" required></div>' +
+      '<div class="field"><label>Catatan setoran</label><input name="note" required></div><button class="button button-primary" type="submit">Catat setoran ke pusat</button></form></div>' +
       '<form id="closingForm" class="module-form">' + moduleDateOutletFields(true) +
-      '<div class="module-card"><h4>Hitung sisa per sumber stok</h4><p class="input-help">Terjual per sumber = stok tersedia sebelum tutup − sisa fisik yang Anda hitung.</p><div id="closingSources" class="data-list">' +
-      (stock.length ? stock.map((item, index) => {
+      '<div class="module-card"><h4>Hitung sisa per sumber stok</h4><p class="input-help">Terjual per sumber = stok tersedia setelah reservasi pesanan − sisa fisik yang Anda hitung. Stok pesanan tidak dihitung sebagai penjualan reguler.</p><div id="closingSources" class="data-list">' +
+      (stock.length ? stock.map((item) => {
         const id = escapeHtml(item.stockReceiptId);
         const policy = item.leftoverPolicy;
         let disposition = item.procurementType === "BUY_PUTUS" ? '<div class="callout">Sisa Beli Putus otomatis dicatat sebagai kerugian usaha.</div>' :
@@ -802,9 +819,59 @@
           '<div class="field"><label>Terjual hitung</label><input class="quantity-input" name="sold-' + id + '" type="number" value="' + item.quantityAvailable + '" readonly></div></div>' + disposition + '</div>';
       }).join("") : '<div class="empty-state">Belum ada stok sumber yang tersedia untuk dihitung.</div>') +
       '</div></div>' +
-      '<div class="module-card"><h4>Hitung uang tunai fisik</h4><div class="field"><label>Uang tunai aktual di dompet (Rupiah)</label><input type="number" name="cashActualAmount" min="0" step="1" required></div><div class="field"><label>Keterangan bila ada selisih</label><textarea name="cashDifferenceNote" placeholder="Jelaskan jika uang aktual berbeda dari saldo seharusnya."></textarea></div></div>' +
+      '<div class="module-card"><h4>Hitung uang tunai fisik</h4><div class="field"><label>Uang tunai aktual di dompet (Rupiah)</label><input type="number" name="cashActualAmount" min="0" step="1" required></div><div class="field"><label>Keterangan bila ada selisih</label><textarea name="cashDifferenceNote" placeholder="Jelaskan jika uang aktual berbeda dari saldo seharusnya."></textarea></div><p class="input-help">Hitung uang setelah seluruh transaksi tunai, pengeluaran, pembayaran supplier, dan setoran dicatat.</p></div>' +
       '<button class="button button-primary" type="submit">Simpan hitung sisa dan kas</button>' +
       '<button class="button button-quiet" type="button" id="submitDailyReportButton">Kirim laporan ke Admin</button></form>' + moduleMessageHtml();
+
+    $("#employeeExpenseForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      try {
+        await apiCall("expenses.create", {
+          outletId: state.selectedOutletId, businessDate: state.businessDate,
+          categoryId: form.querySelector('[name="categoryId"]').value,
+          amount: form.querySelector('[name="amount"]').value, paidFrom: "OUTLET_WALLET",
+          note: form.querySelector('[name="note"]').value
+        });
+        renderSuccess("Pengeluaran berhasil dicatat dari dompet lapak.");
+        await renderEmployeeClosing(root);
+      } catch (error) { renderError(error.message); }
+    });
+
+    if ($("#employeeSupplierPaymentForm")) {
+      $("#employeeSupplierPaymentForm").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const supplier = form.querySelector('[name="supplierId"] option:checked');
+        const amount = Number(form.querySelector('[name="amount"]').value || 0);
+        const outstanding = Number(supplier && supplier.dataset.outstanding || 0);
+        if (amount <= 0 || amount > outstanding) { renderError("Pembayaran harus lebih dari nol dan tidak melebihi sisa tagihan supplier."); return; }
+        try {
+          await apiCall("supplierPayments.create", {
+            outletId: state.selectedOutletId, supplierId: form.querySelector('[name="supplierId"]').value,
+            amount: amount, paidFrom: "OUTLET_WALLET", method: "CASH",
+            paidAt: new Date().toISOString(), note: form.querySelector('[name="note"]').value
+          });
+          renderSuccess("Pembayaran supplier tercatat. Saldo dompet dan tagihan supplier sudah diperbarui.");
+          await renderEmployeeClosing(root);
+        } catch (error) { renderError(error.message); }
+      });
+    }
+
+    $("#employeeRemitForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      try {
+        await apiCall("cash.movement.create", {
+          outletId: state.selectedOutletId, businessDate: state.businessDate,
+          movementType: "CASH_REMIT_TO_CENTRAL", amount: form.querySelector('[name="amount"]').value,
+          note: form.querySelector('[name="note"]').value
+        });
+        renderSuccess("Setoran ke kas pusat berhasil dicatat sebagai transfer internal.");
+        await renderEmployeeClosing(root);
+      } catch (error) { renderError(error.message); }
+    });
+
     $("#closingSources").addEventListener("input", (event) => {
       const row = event.target.closest("[data-source-id]");
       if (!row || !event.target.name || !event.target.name.startsWith("remaining-")) return;
