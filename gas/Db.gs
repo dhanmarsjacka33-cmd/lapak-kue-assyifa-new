@@ -1,8 +1,15 @@
+var DB_RUNTIME_CACHE_ = { spreadsheet: null, tables: {} };
+
 function dbSpreadsheet_() {
+  if (DB_RUNTIME_CACHE_.spreadsheet) return DB_RUNTIME_CACHE_.spreadsheet;
   const id = getProperty_("SPREADSHEET_ID", "");
   if (!id) throw appError_("DATABASE_NOT_CONFIGURED", "Database belum dibuat. Jalankan setup database dari Apps Script Editor.");
-  try { return SpreadsheetApp.openById(id); }
-  catch (error) { throw appError_("DATABASE_UNAVAILABLE", "Database tidak dapat dibuka. Periksa Script Property SPREADSHEET_ID."); }
+  try {
+    DB_RUNTIME_CACHE_.spreadsheet = SpreadsheetApp.openById(id);
+    return DB_RUNTIME_CACHE_.spreadsheet;
+  } catch (error) {
+    throw appError_("DATABASE_UNAVAILABLE", "Database tidak dapat dibuka. Periksa Script Property SPREADSHEET_ID.");
+  }
 }
 
 function dbSchemaTable_(tableName) {
@@ -16,24 +23,33 @@ function dbEnsureSchema_() {
 }
 
 function dbReadObjects_(tableName) {
+  if (DB_RUNTIME_CACHE_.tables[tableName]) {
+    return DB_RUNTIME_CACHE_.tables[tableName].map(function (row) { return Object.assign({}, row); });
+  }
   const table = dbSchemaTable_(tableName);
   const sheet = dbSpreadsheet_().getSheetByName(tableName);
   if (!sheet) throw appError_("SCHEMA_MISSING", "Sheet tidak ditemukan: " + tableName);
   const lastRow = sheet.getLastRow();
-  if (lastRow < 2) return [];
+  if (lastRow < 2) {
+    DB_RUNTIME_CACHE_.tables[tableName] = [];
+    return [];
+  }
   const headers = table.columns.map(function (column) { return column.name; });
   const values = sheet.getRange(2, 1, lastRow - 1, headers.length).getValues();
-  return values.filter(function (row) { return row.some(function (cell) { return cell !== "" && cell !== null; }); }).map(function (row) {
+  const rows = values.filter(function (row) { return row.some(function (cell) { return cell !== "" && cell !== null; }); }).map(function (row) {
     const record = {};
     headers.forEach(function (header, index) { record[header] = row[index]; });
     return record;
   });
+  DB_RUNTIME_CACHE_.tables[tableName] = rows;
+  return rows.map(function (row) { return Object.assign({}, row); });
 }
 
 function dbAppendObjects_(tableName, records) {
   if (!records || !records.length) return 0;
   const table = dbSchemaTable_(tableName);
   const sheet = dbSpreadsheet_().getSheetByName(tableName);
+  if (!sheet) throw appError_("SCHEMA_MISSING", "Sheet tidak ditemukan: " + tableName);
   const headers = table.columns.map(function (column) { return column.name; });
   const rows = records.map(function (record) {
     return headers.map(function (header) {
@@ -42,6 +58,13 @@ function dbAppendObjects_(tableName, records) {
     });
   });
   sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, headers.length).setValues(rows);
+  if (Object.prototype.hasOwnProperty.call(DB_RUNTIME_CACHE_.tables, tableName)) {
+    records.forEach(function (record) {
+      const normalized = {};
+      headers.forEach(function (header) { normalized[header] = record[header] === undefined || record[header] === null ? "" : record[header]; });
+      DB_RUNTIME_CACHE_.tables[tableName].push(normalized);
+    });
+  }
   return rows.length;
 }
 
@@ -57,9 +80,13 @@ function dbUpdateByKey_(tableName, keyColumn, keyValue, patch) {
     if (String(values[i][keyIndex]) === String(keyValue)) {
       Object.keys(patch).forEach(function (key) {
         const col = headers.indexOf(key);
-        if (col >= 0) values[i][col] = patch[key];
+        if (col >= 0) values[i][col] = patch[key] === undefined || patch[key] === null ? "" : patch[key];
       });
       sheet.getRange(i + 2, 1, 1, headers.length).setValues([values[i]]);
+      if (Object.prototype.hasOwnProperty.call(DB_RUNTIME_CACHE_.tables, tableName)) {
+        const cached = DB_RUNTIME_CACHE_.tables[tableName].filter(function (row) { return String(row[keyColumn]) === String(keyValue); })[0];
+        if (cached) Object.keys(patch).forEach(function (key) { cached[key] = patch[key] === undefined || patch[key] === null ? "" : patch[key]; });
+      }
       return true;
     }
   }
@@ -73,5 +100,4 @@ function dbFindOne_(tableName, predicate) {
 }
 
 function dbNowIso_() { return serverTimeIso_(); }
-
 function dbNewId_() { return Utilities.getUuid(); }
