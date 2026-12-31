@@ -62,6 +62,27 @@
         <button class="button button-quiet" id="logoutButton" type="button">Keluar</button>
       </div>
 
+      <nav id="adminNav" class="app-nav hidden" aria-label="Navigasi Admin">
+        <button class="nav-button active" type="button" data-app-view="admin-dashboard">Dashboard</button>
+        <button class="nav-button" type="button" data-app-view="master-data">Master Data</button>
+        <button class="nav-button" type="button" data-app-view="reports">Laporan</button>
+        <button class="nav-button" type="button" data-app-view="finance">Keuangan</button>
+        <button class="nav-button" type="button" data-app-view="staff">Karyawan</button>
+        <button class="nav-button" type="button" data-app-view="orders">Pesanan</button>
+      </nav>
+      <nav id="employeeNav" class="app-nav hidden" aria-label="Navigasi Karyawan">
+        <button class="nav-button active" type="button" data-app-view="employee-home">Beranda</button>
+        <button class="nav-button" type="button" data-app-view="attendance">Absensi</button>
+        <button class="nav-button" type="button" data-app-view="stock">Stok</button>
+        <button class="nav-button" type="button" data-app-view="sales">Penjualan</button>
+        <button class="nav-button" type="button" data-app-view="closing">Rekap</button>
+        <button class="nav-button" type="button" data-app-view="advance">Kasbon</button>
+        <button class="nav-button" type="button" data-app-view="earnings">Penghasilan</button>
+        <button class="nav-button" type="button" data-app-view="orders">Pesanan</button>
+      </nav>
+      <section id="adminOperationalPanel" class="panel workspace hidden">
+        <div id="adminModuleRoot"></div>
+      </section>
       <section class="panel access-panel">
         <div class="panel-heading"><div><p class="eyebrow">AKSES LAPAK</p><h3>Lapak yang dapat diakses</h3></div></div>
         <div id="outletList" class="outlet-list"><p class="muted">Memuat daftar lapak…</p></div>
@@ -102,14 +123,12 @@
       </section>
 
       <section id="employeeWorkspace" class="panel workspace hidden">
-        <p class="eyebrow">MENU KARYAWAN</p>
-        <h3>Ruang kerja karyawan</h3>
-        <p class="muted">Menu absensi, stok, penjualan, kasbon, laporan harian, dan saldo penghasilan akan muncul setelah modul operasional diselesaikan.</p>
+        <div id="employeeModuleRoot"></div>
       </section>
     </section>
 
     <footer class="footer">
-      <span>Lapak Kue Assyifa</span><span>•</span><span>Foundation v0.2.0</span>
+      <span>Lapak Kue Assyifa</span><span>•</span><span>Operasional v1.0</span>
     </footer>
   </main>
 
