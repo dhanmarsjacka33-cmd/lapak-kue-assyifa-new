@@ -14,40 +14,77 @@ function userSafe_(user) {
 
 function loginThrottleKey_(loginIdentifier) { return "login:" + sha256Hex_(normalizeLogin_(loginIdentifier)); }
 
+function authReserveLoginAttempt_(cache, throttleKey) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(APP_CONFIG.LOCK_WAIT_MS)) {
+    throw appError_("LOCK_TIMEOUT", "Server sedang sibuk. Coba login kembali.", true);
+  }
+  try {
+    const attempts = Number(cache.get(throttleKey) || 0);
+    if (attempts >= APP_CONFIG.LOGIN_MAX_ATTEMPTS) {
+      throw appError_("RATE_LIMITED", "Terlalu banyak percobaan login. Coba kembali setelah 15 menit.", true);
+    }
+    const reserved = attempts + 1;
+    cache.put(throttleKey, String(reserved), APP_CONFIG.LOGIN_LOCK_SECONDS);
+    return reserved;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function authLogin_(payload, requestId) {
   const login = normalizeLogin_(payload.loginIdentifier);
   const password = payload.password;
   if (!login || typeof password !== "string" || !password) {
     throw appError_("VALIDATION_ERROR", "Isi email/username dan password.", false, { loginIdentifier: "Wajib diisi." });
   }
+
   const cache = CacheService.getScriptCache();
   const throttleKey = loginThrottleKey_(login);
-  const attempts = Number(cache.get(throttleKey) || 0);
-  if (attempts >= APP_CONFIG.LOGIN_MAX_ATTEMPTS) {
-    throw appError_("RATE_LIMITED", "Terlalu banyak percobaan login. Coba kembali setelah 15 menit.", true);
-  }
+  authReserveLoginAttempt_(cache, throttleKey);
 
   const user = dbFindOne_("Users", function (row) { return normalizeLogin_(row.login_identifier) === login; });
-  const valid = user && isTrue_(user.is_active) && user.auth_provider === "PASSWORD" && verifyPassword_(password, user.password_salt, user.password_hash);
-  if (!valid) {
-    cache.put(throttleKey, String(attempts + 1), APP_CONFIG.LOGIN_LOCK_SECONDS);
-    throw appError_("UNAUTHENTICATED", "Email/username atau password tidak cocok.");
-  }
-  cache.remove(throttleKey);
+  const valid = user && isTrue_(user.is_active) && user.auth_provider === "PASSWORD" &&
+    verifyPassword_(password, user.password_salt, user.password_hash);
+  if (!valid) throw appError_("UNAUTHENTICATED", "Email/username atau password tidak cocok.");
 
   const token = opaqueSessionToken_();
-  const createdAt = serverTimeIso_();
-  const expiresAt = new Date(serverNow_().getTime() + sessionTtlDays_() * 86400000);
-  const expiresIso = Utilities.formatDate(expiresAt, APP_CONFIG.TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX");
-  dbAppendObjects_("UserSessions", [{
-    session_id: dbNewId_(), user_id: user.user_id, token_hash: sha256Hex_(token),
-    created_at: createdAt, expires_at: expiresIso, last_seen_at: createdAt,
-    revoked_at: "", device_label: String(payload.deviceLabel || "Web/PWA").slice(0, 80)
-  }]);
-  dbUpdateByKey_("Users", "user_id", user.user_id, { last_login_at: createdAt });
-  try { auditLog_(user.user_id, "auth.login", "User", user.user_id, null, { loginIdentifier: user.login_identifier }, requestId); }
-  catch (auditError) { console.error("Login audit write failed", auditError); }
-  return { sessionToken: token, expiresAt: expiresIso, user: userSafe_(user) };
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(APP_CONFIG.LOCK_WAIT_MS)) {
+    throw appError_("LOCK_TIMEOUT", "Server sedang menyimpan sesi login. Silakan coba kembali.", true);
+  }
+  try {
+    // A password change or account disable may have completed while PBKDF2 was running.
+    const latestUser = dbFindFreshOne_("Users", function (row) {
+      return normalizeLogin_(row.login_identifier) === login;
+    });
+    if (!latestUser || !isTrue_(latestUser.is_active) || latestUser.auth_provider !== "PASSWORD" ||
+        !constantTimeEqual_(String(latestUser.password_hash || ""), String(user.password_hash || "")) ||
+        !constantTimeEqual_(String(latestUser.password_salt || ""), String(user.password_salt || ""))) {
+      throw appError_("UNAUTHENTICATED", "Email/username atau password tidak cocok.");
+    }
+
+    const createdAt = serverTimeIso_();
+    const expiresAt = new Date(serverNow_().getTime() + sessionTtlDays_() * 86400000);
+    const expiresIso = Utilities.formatDate(expiresAt, APP_CONFIG.TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX");
+    // Appending sessions under ScriptLock prevents two concurrent logins from choosing the same row.
+    dbAppendObjects_("UserSessions", [{
+      session_id: dbNewId_(), user_id: latestUser.user_id, token_hash: sha256Hex_(token),
+      created_at: createdAt, expires_at: expiresIso, last_seen_at: createdAt,
+      revoked_at: "", device_label: String(payload.deviceLabel || "Web/PWA").slice(0, 80)
+    }]);
+
+    try { dbUpdateByKey_("Users", "user_id", latestUser.user_id, { last_login_at: createdAt }); }
+    catch (lastLoginError) { console.error("Last-login timestamp update failed", lastLoginError); }
+    try { cache.remove(throttleKey); }
+    catch (cacheError) { console.error("Login throttle reset failed", cacheError); }
+    try { auditLog_(latestUser.user_id, "auth.login", "User", latestUser.user_id, null, { loginIdentifier: latestUser.login_identifier }, requestId); }
+    catch (auditError) { console.error("Login audit write failed", auditError); }
+
+    return { sessionToken: token, expiresAt: expiresIso, user: userSafe_(latestUser) };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function activeSession_(token) {
