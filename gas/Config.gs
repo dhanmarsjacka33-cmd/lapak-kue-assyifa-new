@@ -5,7 +5,7 @@ const APP_CONFIG = Object.freeze({
   LOGIN_MAX_ATTEMPTS: 5,
   LOGIN_LOCK_SECONDS: 900,
   PASSWORD_HASH_ITERATIONS: 120000,
-  MAX_REQUEST_BYTES: 100000,
+  MAX_REQUEST_CHARS: 100000,
   LOCK_WAIT_MS: 5000,
   TIMEZONE: "Asia/Jakarta"
 });
@@ -22,6 +22,7 @@ function getProperty_(key, fallback) {
 function appOrigins_() {
   const raw = getProperty_("APP_ORIGIN_ALLOWLIST", "");
   const values = raw.split(/[\s,]+/).map(function (v) { return v.trim(); }).filter(Boolean);
+  if (!values.length) throw appError_("CONFIG_ERROR", "APP_ORIGIN_ALLOWLIST belum diatur. Isi origin GitHub Pages yang tepat sebelum membuka bridge.");
   const origins = [];
   values.forEach(function (value) {
     if (!/^https:\/\/[A-Za-z0-9.-]+(?::\d+)?$/.test(value)) {
