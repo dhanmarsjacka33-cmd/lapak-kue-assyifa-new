@@ -355,6 +355,33 @@ test('a request waiting for the write lock is rejected after its session is revo
   assert.equal(harness.rows.Records, undefined);
 });
 
+test('employee outlet access requires both active employment and active assignment', () => {
+  let employmentStatus = 'ACTIVE';
+  const accessRows = [{
+    employee_id: 'employee-1', outlet_id: 'outlet-1', is_active: true,
+    valid_from: '2026-01-01', valid_to: ''
+  }];
+  const context = {
+    APP_CONFIG: { TIMEZONE: 'Asia/Jakarta' },
+    serverNow_: () => new Date('2026-12-31T12:00:00+07:00'),
+    Utilities: { formatDate: () => '2026-12-31' },
+    isTrue_: (value) => value === true || String(value).toUpperCase() === 'TRUE' || String(value) === '1',
+    dbFindOne_: (table, predicate) => table === 'Employees' ?
+      ([{ employee_id: 'employee-1', employment_status: employmentStatus }].find(predicate) || null) : null,
+    dbReadObjects_: (table) => table === 'EmployeeOutletAccess' ? accessRows : []
+  };
+  vm.runInNewContext(readSource('gas/AuthService.gs'), context);
+
+  const employeeUser = { role: 'EMPLOYEE', employee_id: 'employee-1' };
+  assert.equal(context.employeeCanAccessOutlet_(employeeUser, 'outlet-1'), true);
+  employmentStatus = 'INACTIVE';
+  assert.equal(context.employeeCanAccessOutlet_(employeeUser, 'outlet-1'), false);
+  employmentStatus = 'ACTIVE';
+  accessRows[0].is_active = false;
+  assert.equal(context.employeeCanAccessOutlet_(employeeUser, 'outlet-1'), false);
+  assert.equal(context.employeeCanAccessOutlet_({ role: 'ADMIN' }, 'outlet-1'), true);
+});
+
 test('password change rechecks a fresh, active, unexpired session', () => {
   let currentSession = {
     session_id: 'session-auth', user_id: 'user-auth',
