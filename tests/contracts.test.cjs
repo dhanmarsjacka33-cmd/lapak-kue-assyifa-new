@@ -53,6 +53,31 @@ test('login API contract matches loginIdentifier and bootstrap response ownershi
   assert.match(login.returns, /app\.bootstrap/);
 });
 
+test('master-data API contract matches frontend payloads and backend-supported enums', () => {
+  const byAction = (name) => contract.actions.find((item) => item.action === name).payload;
+  const outlet = byAction('outlets.save');
+  assert.ok(outlet.openingWalletAmount);
+  assert.ok(outlet.active);
+
+  const employee = byAction('employees.save');
+  assert.ok(employee.loginIdentifier);
+  assert.ok(employee.initialPassword);
+  assert.match(employee.payRates, /fullDayRate/);
+  assert.match(employee.payRates, /halfDayRate/);
+  assert.equal(employee.expectedVersion, undefined);
+
+  const supplier = byAction('suppliers.save');
+  assert.ok(supplier.address);
+  assert.ok(supplier.supplierType);
+  assert.equal(supplier.notes, undefined);
+
+  const agreement = byAction('agreements.save');
+  assert.match(agreement.procurementType, /TITIP_JUAL/);
+  assert.match(agreement.leftoverPolicy, /EXPIRE_AT_CLOSE/);
+  assert.equal(agreement.effectiveTo, undefined);
+  assert.equal(agreement.expectedVersion, undefined);
+});
+
 test('GAS schema and API router are generated/present and schema matches JSON contract', () => {
   const schemaGs = fs.readFileSync(path.join(root, 'gas/DbSchema.gs'), 'utf8');
   const apiActions = fs.readFileSync(path.join(root, 'gas/ApiActions.gs'), 'utf8');
