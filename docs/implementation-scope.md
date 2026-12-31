@@ -1,6 +1,6 @@
 # Status implementasi dan urutan modul
 
-## Sudah dikodekan pada foundation 0.1.0
+## Sudah dikodekan pada foundation + master data 0.2.0
 
 1. Schema Google Sheets 32 tabel dengan 300 kolom.
 2. Setup database satu kali dan validasi header tanpa menimpa sheet yang tidak cocok.
