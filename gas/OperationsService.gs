@@ -857,31 +857,49 @@ function opReportsSupplierGet_(context, payload) {
   const supplierId = mdText_(payload.supplierId, "Supplier", 80, true);
   const fromDate = mdDate_(payload.fromDate, "Tanggal awal", "2000-01-01");
   const toDate = mdDate_(payload.toDate, "Tanggal akhir", mdToday_());
+  if (fromDate > toDate) throw appError_("VALIDATION_ERROR", "Tanggal awal tidak boleh melebihi tanggal akhir.");
   const supplier = mdFind_("Suppliers", "supplier_id", supplierId);
   if (!supplier) throw appError_("NOT_FOUND", "Supplier tidak ditemukan.");
   const days = dbReadObjects_("OutletDays");
+  const dayMap = {};
+  days.forEach(function (day) { dayMap[String(day.outlet_day_id)] = day; });
+  const inPeriodDay = function (dayId, outletId) {
+    const day = dayMap[String(dayId)];
+    return Boolean(day && dateOnly_(day.business_date) >= fromDate && dateOnly_(day.business_date) <= toDate &&
+      (!payload.outletId || String(outletId || day.outlet_id) === String(payload.outletId)));
+  };
   const receipts = dbReadObjects_("StockReceipts").filter(function (row) {
-    const day = days.filter(function (item) { return String(item.outlet_day_id) === String(row.outlet_day_id); })[0];
-    return String(row.supplier_id) === supplierId && day && dateOnly_(day.business_date) >= fromDate && dateOnly_(day.business_date) <= toDate && (!payload.outletId || String(row.outlet_id) === String(payload.outletId));
+    return String(row.supplier_id) === supplierId && inPeriodDay(row.outlet_day_id, row.outlet_id);
   });
-  const allocations = dbReadObjects_("SalesSourceAllocations");
+  const receiptIds = {};
+  receipts.forEach(function (row) { receiptIds[String(row.receipt_id)] = true; });
+  const allocations = dbReadObjects_("SalesSourceAllocations").filter(function (row) { return receiptIds[String(row.receipt_id)]; });
   const payable = opReadCommitted_("SupplierPayablesLedger").filter(function (row) {
-    return String(row.supplier_id) === supplierId && (!payload.outletId || String(row.outlet_id) === String(payload.outletId));
+    return String(row.supplier_id) === supplierId && inPeriodDay(row.outlet_day_id, row.outlet_id);
   });
-  const paymentRows = dbReadObjects_("SupplierPayments");
+  const payments = dbReadObjects_("SupplierPayments").filter(function (row) {
+    const date = String(row.paid_at || "").slice(0, 10);
+    return String(row.supplier_id) === supplierId && date >= fromDate && date <= toDate &&
+      (!payload.outletId || String(row.outlet_id) === String(payload.outletId));
+  });
+  const rightsAccrued = payable.filter(function (row) { return Number(row.amount_signed || 0) > 0; }).reduce(function (sum, row) { return sum + Number(row.amount_signed || 0); }, 0);
+  const paid = payments.reduce(function (sum, row) { return sum + Number(row.total_amount || 0); }, 0);
   return {
     supplier: { supplierId: supplierId, name: supplier.supplier_name, phone: supplier.phone || "" },
+    period: { fromDate: fromDate, toDate: toDate },
     received: receipts.reduce(function (sum, row) { return sum + Number(row.qty_received || 0); }, 0),
+    damagedBeforeAcceptance: receipts.reduce(function (sum, row) { return sum + Number(row.qty_damaged_before_acceptance || 0); }, 0),
     remaining: receipts.reduce(function (sum, row) { return sum + Math.max(0, opStockBalance_(row.receipt_id)); }, 0),
-    soldAllocated: allocations.filter(function (allocation) { return receipts.some(function (receipt) { return String(receipt.receipt_id) === String(allocation.receipt_id); }); }).reduce(function (sum, row) { return sum + Number(row.allocated_qty || 0); }, 0),
-    supplierRightsAccrued: payable.filter(function (row) { return Number(row.amount_signed || 0) > 0; }).reduce(function (sum, row) { return sum + Number(row.amount_signed || 0); }, 0),
-    payments: paymentRows.filter(function (row) { return String(row.supplier_id) === supplierId && (!payload.outletId || String(row.outlet_id) === String(payload.outletId)); }).reduce(function (sum, row) { return sum + Number(row.total_amount || 0); }, 0),
-    payableBalance: payable.reduce(function (sum, row) { return sum + Number(row.amount_signed || 0); }, 0)
+    soldAllocated: allocations.reduce(function (sum, row) { return sum + Number(row.allocated_qty || 0); }, 0),
+    supplierRightsAccrued: rightsAccrued,
+    payments: paid,
+    periodPayableMovement: payable.reduce(function (sum, row) { return sum + Number(row.amount_signed || 0); }, 0),
+    periodPayableBalanceChange: rightsAccrued - paid,
+    paymentRecords: payments.map(function (row) {
+      return { paymentId: String(row.supplier_payment_id), date: String(row.paid_at), amount: Number(row.total_amount || 0), method: String(row.payment_method), note: String(row.note || "") };
+    })
   };
-}
-
-
-function opStockPlanGet_(context, payload) {
+}function opStockPlanGet_(context, payload) {
   const outletId = mdText_(payload.outletId, "Lapak", 80, true);
   const date = mdDate_(payload.businessDate, "Tanggal persiapan", mdToday_());
   assertOutletAccess_(context, outletId);
