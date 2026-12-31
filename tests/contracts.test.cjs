@@ -194,10 +194,11 @@ test('backend version and PWA shell cache version stay aligned', () => {
   assert.equal(cacheVersion[1], backendConfig.APP_VERSION);
 });
 
-test('service worker caches only explicit PWA shell assets', () => {
+test('service worker caches only explicit PWA shell assets and preserves unrelated origin caches', async () => {
   const source = fs.readFileSync(path.join(root, 'frontend/sw.js'), 'utf8');
   const listeners = {};
   const origin = 'https://dhanmarsjacka33-cmd.github.io';
+  const deletedCaches = [];
   const self = {
     location: { href: origin + '/lapak-kue-assyifa-new/sw.js', origin },
     addEventListener: (name, handler) => { listeners[name] = handler; },
@@ -206,7 +207,15 @@ test('service worker caches only explicit PWA shell assets', () => {
   };
   vm.runInNewContext(source, {
     self, URL, Promise,
-    caches: { match: () => Promise.resolve({ cached: true }) },
+    caches: {
+      match: () => Promise.resolve({ cached: true }),
+      keys: () => Promise.resolve([
+        'lapak-kue-assyifa-shell-v0.4.0',
+        'another-app-shell-v2',
+        'lapak-kue-assyifa-shell-v0.5.1'
+      ]),
+      delete: (key) => { deletedCaches.push(key); return Promise.resolve(true); }
+    },
     fetch() { throw new Error('Network fetch should not be needed for this allowlist test'); }
   });
 
@@ -223,6 +232,11 @@ test('service worker caches only explicit PWA shell assets', () => {
   assert.equal(isIntercepted(origin + '/lapak-kue-assyifa-new/data.json', 'GET'), false);
   assert.equal(isIntercepted('https://script.google.com/macros/s/test/exec', 'GET'), false);
   assert.equal(isIntercepted(origin + '/lapak-kue-assyifa-new/index.html', 'POST'), false);
+
+  let activation;
+  listeners.activate({ waitUntil(promise) { activation = promise; } });
+  await activation;
+  assert.deepEqual(deletedCaches, ['lapak-kue-assyifa-shell-v0.4.0']);
 });
 
 test('bridge supports nested HtmlService frames with exact-origin messaging', () => {
