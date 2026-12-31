@@ -39,7 +39,7 @@ function payrollWithdrawalReject_(context, payload, request) {
     const reason = mdText_(payload.reason, "Alasan penolakan", 500, true);
     const row = mdFind_("EmployeePayoutRequests", "payout_request_id", id);
     if (!row || row.status !== "PENDING") throw appError_("NOT_FOUND", "Permintaan penarikan tidak ditemukan atau sudah diproses.");
-    dbUpdateByKey_("EmployeePayoutRequests", "payout_request_id", id, {
+    dbUpdateRequired_("EmployeePayoutRequests", "payout_request_id", id, {
       status: "REJECTED", decided_by: context.user.user_id,
       decided_at: serverTimeIso_(), note: [row.note, "Ditolak Admin: " + reason].filter(Boolean).join("\n")
     });
