@@ -52,18 +52,21 @@ function opPositiveInteger_(value, label) {
   return number;
 }
 
-function opStockBalance_(receiptId) {
-  return opReadCommitted_("StockMovements").filter(function (row) {
-    return String(row.receipt_id) === String(receiptId);
+function opStockBalance_(receiptId, includeRequestId) {
+  const committed = {};
+  dbReadObjects_("RequestIdempotency").forEach(function (row) { if (row.status === "COMMITTED") committed[String(row.request_id)] = true; });
+  return dbReadObjects_("StockMovements").filter(function (row) {
+    return String(row.receipt_id) === String(receiptId) &&
+      (committed[String(row.request_id)] || (includeRequestId && String(row.request_id) === String(includeRequestId)));
   }).reduce(function (sum, row) { return sum + Number(row.qty_delta || 0); }, 0);
 }
 
-function opStockForOutlet_(outletId) {
+function opStockForOutlet_(outletId, includeRequestId) {
   const products = dbReadObjects_("Products");
   const suppliers = dbReadObjects_("Suppliers");
   const receipts = dbReadObjects_("StockReceipts").filter(function (row) { return String(row.outlet_id) === String(outletId); });
   return receipts.map(function (receipt) {
-    const balance = opStockBalance_(receipt.receipt_id);
+    const balance = opStockBalance_(receipt.receipt_id, includeRequestId);
     if (balance <= 0) return null;
     const product = products.filter(function (row) { return String(row.product_id) === String(receipt.product_id); })[0];
     const supplier = suppliers.filter(function (row) { return String(row.supplier_id) === String(receipt.supplier_id); })[0];
@@ -382,7 +385,9 @@ function opLatestDispositionProposals_(outletDayId) {
   rows.forEach(function (row) { latest[String(row.receipt_id)] = row; });
   return Object.keys(latest).map(function (id) {
     const row = latest[id];
-    return { stockReceiptId: id, disposition: String(row.reason), proposedBy: String(row.created_by), createdAt: String(row.created_at) };
+    let details = { disposition: String(row.reason), quantityRemaining: null };
+    try { details = JSON.parse(row.reason); } catch (error) {}
+    return { stockReceiptId: id, disposition: String(details.disposition || row.reason), quantityRemaining: details.quantityRemaining === undefined ? null : Number(details.quantityRemaining), proposedBy: String(row.created_by), createdAt: String(row.created_at) };
   });
 }
 
@@ -392,7 +397,7 @@ function opStockDispositionSave_(context, payload, request) {
     const date = mdDate_(payload.businessDate, "Tanggal", mdToday_());
     const day = opEnsureOutletDay_(context, outletId, date);
     if (!Array.isArray(payload.items) || !payload.items.length) throw appError_("VALIDATION_ERROR", "Pilih minimal satu sisa stok untuk diproses.");
-    const available = opStockForOutlet_(outletId);
+    const available = opStockAfterDraftSales_(outletId, day.outlet_day_id);
     const saved = [];
     payload.items.forEach(function (item) {
       const receiptId = mdText_(item.stockReceiptId, "Sumber stok", 80, true);
@@ -409,7 +414,7 @@ function opStockDispositionSave_(context, payload, request) {
         stock_movement_id: dbNewId_(), receipt_id: receiptId,
         outlet_day_id: day.outlet_day_id, movement_type: "DISPOSITION_PROPOSED",
         qty_delta: 0, reference_type: "OUTLET_DAY_DISPOSITION",
-        reference_id: day.outlet_day_id, reason: disposition,
+        reference_id: day.outlet_day_id, reason: JSON.stringify({ disposition: disposition, quantityRemaining: quantityRemaining }),
         created_by: context.user.user_id, created_at: serverTimeIso_(),
         request_id: requestId, damage_stage: "", responsible_party: ""
       }]);
@@ -417,6 +422,25 @@ function opStockDispositionSave_(context, payload, request) {
     });
     return { outletDayId: day.outlet_day_id, proposals: saved };
   });
+}
+
+function opStockAfterDraftSales_(outletId, outletDayId, salesId) {
+  const stock = opStockForOutlet_(outletId);
+  const sales = salesId ? mdFind_("DailySales", "daily_sales_id", salesId) :
+    dbReadObjects_("DailySales").filter(function (row) { return String(row.outlet_day_id) === String(outletDayId) && ["DRAFT", "SUBMITTED"].indexOf(String(row.status)) >= 0; }).sort(function (a, b) { return String(b.created_at).localeCompare(String(a.created_at)); })[0];
+  if (!sales) return stock;
+  const lines = dbReadObjects_("DailySalesLines").filter(function (row) { return String(row.daily_sales_id) === String(sales.daily_sales_id); });
+  const allocations = dbReadObjects_("SalesSourceAllocations");
+  const sold = {};
+  lines.forEach(function (line) {
+    allocations.filter(function (allocation) { return String(allocation.sales_line_id) === String(line.sales_line_id); }).forEach(function (allocation) {
+      sold[String(allocation.receipt_id)] = (sold[String(allocation.receipt_id)] || 0) + Number(allocation.allocated_qty || 0);
+    });
+  });
+  return stock.map(function (item) {
+    const remaining = item.quantityAvailable - Number(sold[item.stockReceiptId] || 0);
+    return Object.assign({}, item, { quantityAvailable: Math.max(0, remaining) });
+  }).filter(function (item) { return item.quantityAvailable > 0; });
 }
 
 function opDailyReportSnapshot_(day, sales) {
@@ -431,7 +455,7 @@ function opDailyReportSnapshot_(day, sales) {
     lines: lines.map(function (line) {
       return { salesLineId: line.sales_line_id, productId: line.product_id, quantity: Number(line.qty_sold || 0), unitPrice: Number(line.unit_selling_price_snapshot || 0), gross: Number(line.gross_sales_amount || 0), allocations: allocations.filter(function (a) { return String(a.sales_line_id) === String(line.sales_line_id); }).map(function (a) { return { allocationId: a.allocation_id, receiptId: a.receipt_id, quantity: Number(a.allocated_qty || 0), procurementType: a.procurement_type_snapshot, supplierRight: Number(a.supplier_right_amount || 0) }; }) };
     }),
-    stock: opStockForOutlet_(day.outlet_id),
+    stock: opStockAfterDraftSales_(day.outlet_id, day.outlet_day_id, sales.daily_sales_id),
     dispositions: opLatestDispositionProposals_(day.outlet_day_id)
   };
 }
@@ -488,7 +512,7 @@ function opDailyReportReview_(context, payload) {
 }
 
 function opFinalizeDispositions_(context, day, requestId) {
-  const current = opStockForOutlet_(day.outlet_id);
+  const current = opStockForOutlet_(day.outlet_id, requestId);
   const proposals = opLatestDispositionProposals_(day.outlet_day_id);
   const proposalMap = {};
   proposals.forEach(function (item) { proposalMap[item.stockReceiptId] = item.disposition; });
@@ -496,6 +520,8 @@ function opFinalizeDispositions_(context, day, requestId) {
   current.forEach(function (stock) {
     const action = proposalMap[stock.stockReceiptId] || (stock.leftoverPolicy === "CARRY_ALLOWED" ? "CARRY_NEXT_DAY" : "");
     if (!action) throw appError_("VALIDATION_ERROR", "Sisa " + stock.productName + " dari supplier " + stock.supplierName + " belum diputuskan Admin.");
+    const proposal = proposals.filter(function (item) { return item.stockReceiptId === stock.stockReceiptId; })[0];
+    if (proposal && proposal.quantityRemaining !== null && proposal.quantityRemaining !== stock.quantityAvailable) throw appError_("VERSION_CONFLICT", "Jumlah sisa " + stock.productName + " berubah setelah disposisi disimpan. Muat ulang dan simpan disposisi kembali.");
     if (action === "CARRY_NEXT_DAY") {
       if (stock.leftoverPolicy !== "CARRY_ALLOWED") throw appError_("VALIDATION_ERROR", "Sisa produk " + stock.productName + " tidak boleh dibawa ke hari berikutnya.");
       dbAppendObjects_("StockMovements", [{
@@ -578,7 +604,7 @@ function opAccrueAttendance_(context, day, requestId) {
     if (!rate) throw appError_("VALIDATION_ERROR", "Tarif penghasilan belum diatur untuk salah satu karyawan yang hadir.");
     const amount = Number(attendance.shift_type === "HALF" ? rate.half_day_rate : rate.full_day_rate);
     if (!Number.isSafeInteger(amount) || amount <= 0) throw appError_("VALIDATION_ERROR", "Tarif penghasilan karyawan tidak valid.");
-    const exists = dbFindOne_("EmployeeEarningsLedger", function (row) {
+    const exists = opReadCommitted_("EmployeeEarningsLedger").some(function (row) {
       return String(row.reference_id) === String(attendance.attendance_id) && row.entry_type === "SALARY";
     });
     if (!exists) {
@@ -608,8 +634,8 @@ function opDailyReportApprove_(context, payload, request) {
     const snapshot = JSON.parse(report.snapshot_json || "{}");
     const sales = mdFind_("DailySales", "daily_sales_id", snapshot.dailySalesId);
     if (!day || !sales || sales.status !== "SUBMITTED") throw appError_("REPORT_NOT_REVIEWABLE", "Data penjualan atau hari operasional tidak sesuai.");
-    const dispositions = opFinalizeDispositions_(context, day, requestId);
     opPostApprovedSales_(context, day, sales, requestId);
+    const dispositions = opFinalizeDispositions_(context, day, requestId);
     const earningEntries = opAccrueAttendance_(context, day, requestId);
     const now = serverTimeIso_();
     dbUpdateByKey_("DailySales", "daily_sales_id", sales.daily_sales_id, { status: "APPROVED" });
