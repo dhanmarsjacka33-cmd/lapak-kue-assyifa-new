@@ -51,6 +51,10 @@ const API_ACTIONS = Object.freeze({
   "earnings.withdrawal.request": { roles: ["EMPLOYEE"], mutating: true },
   "earnings.withdrawal.pay": { roles: ["ADMIN"], mutating: true },
   "earnings.withdrawal.reject": { roles: ["ADMIN"], mutating: true },
+  "orders.create": { roles: ["ADMIN", "EMPLOYEE"], mutating: true },
+  "orders.list": { roles: ["ADMIN", "EMPLOYEE"], mutating: false },
+  "orders.status.update": { roles: ["ADMIN", "EMPLOYEE"], mutating: true },
+  "orders.cancel": { roles: ["ADMIN", "EMPLOYEE"], mutating: true },
   "dashboard.summary.get": { roles: ["ADMIN", "EMPLOYEE"], mutating: false },
   "reports.daily.list": { roles: ["ADMIN"], mutating: false },
   "reports.supplier.get": { roles: ["ADMIN"], mutating: false }
