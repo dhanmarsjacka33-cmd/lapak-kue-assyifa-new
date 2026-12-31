@@ -143,6 +143,15 @@ test('pending transaction state survives status lookup until the same request re
   assert.match(app, /state\.pendingOperation = null/);
 });
 
+test('backend version and PWA shell cache version stay aligned', () => {
+  const backendContext = {};
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'gas/Config.gs'), 'utf8'), backendContext);
+  const serviceWorker = fs.readFileSync(path.join(root, 'frontend/sw.js'), 'utf8');
+  const cacheVersion = serviceWorker.match(/const CACHE_NAME = "lapak-kue-assyifa-shell-v([^"]+)"/);
+  assert.ok(cacheVersion, 'PWA shell cache must carry an explicit version');
+  assert.equal(cacheVersion[1], backendContext.APP_CONFIG.APP_VERSION);
+});
+
 test('service worker caches only explicit PWA shell assets', () => {
   const source = fs.readFileSync(path.join(root, 'frontend/sw.js'), 'utf8');
   const listeners = {};
