@@ -449,6 +449,42 @@ test('a PREPARED request is never executed twice automatically', () => {
 });
 
 
+test('transaction status lookup is private to the request owner and Admin', () => {
+  const rows = [{
+    request_id: 'request-private-1', user_id: 'user-1', action: 'sales.draft.save',
+    status: 'COMMITTED', result_json: '{"dailySalesId":"sales-1"}',
+    created_at: '2026-12-31T11:00:00+07:00', completed_at: '2026-12-31T11:01:00+07:00'
+  }];
+  const context = {
+    user: { user_id: 'user-1', role: 'EMPLOYEE' },
+    mdText_: (value, label, max, required) => {
+      const result = String(value || '').trim();
+      if (required && !result) throw Object.assign(new Error(label + ' required'), { appCode: 'VALIDATION_ERROR' });
+      if (result.length > max) throw Object.assign(new Error(label + ' too long'), { appCode: 'VALIDATION_ERROR' });
+      return result;
+    },
+    mdFind_: (table, key, value) => table === 'RequestIdempotency' ? rows.find(row => String(row[key]) === String(value)) || null : null,
+    appError_: (code, message) => Object.assign(new Error(message), { appCode: code })
+  };
+  vm.runInNewContext(readSource('gas/OperationStatusService.gs'), context);
+
+  const own = JSON.parse(JSON.stringify(context.operationStatusGet_(context, { requestId: 'request-private-1' })));
+  assert.equal(own.status, 'COMMITTED');
+  assert.deepEqual(own.result, { dailySalesId: 'sales-1' });
+
+  const otherUser = Object.assign({}, context, { user: { user_id: 'user-2', role: 'EMPLOYEE' } });
+  assert.throws(
+    () => context.operationStatusGet_(otherUser, { requestId: 'request-private-1' }),
+    (error) => error.appCode === 'FORBIDDEN'
+  );
+
+  const admin = Object.assign({}, context, { user: { user_id: 'admin-1', role: 'ADMIN' } });
+  assert.equal(context.operationStatusGet_(admin, { requestId: 'request-private-1' }).status, 'COMMITTED');
+  const missing = context.operationStatusGet_(otherUser, { requestId: 'request-not-found' });
+  assert.equal(missing.status, 'NOT_FOUND');
+  assert.equal(missing.retrySafe, true);
+});
+
 test('Admin recovery endpoint lists uncertain records read-only and denies employees', () => {
   const rows = [
     { request_id: 'request-old', action: 'sales.draft.save', user_id: 'user-1', status: 'PREPARED', created_at: '2026-12-31T11:00:00+07:00' },
