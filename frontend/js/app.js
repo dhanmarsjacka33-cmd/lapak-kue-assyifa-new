@@ -10,6 +10,8 @@
     selectedOutletId: "",
     businessDate: "",
     pendingOperation: null,
+    closingWizardStep: 1,
+    stockTab: "prep",
     master: { outlets: [], employees: [], products: [], suppliers: [], agreements: [] }
   };
 
@@ -97,6 +99,9 @@
     $("#loginPanel").classList.remove("hidden");
     $("#dashboardPanel").classList.add("hidden");
     $("#heroSection").classList.remove("hidden");
+    $("#profileSummary").classList.add("hidden");
+    $("#logoutButton").classList.add("hidden");
+    $("#mobileMorePanel").classList.add("hidden");
   }
 
   function isSessionAuthErrorCode(code) {
@@ -125,12 +130,30 @@
     $("#loginPanel").classList.add("hidden");
     $("#dashboardPanel").classList.remove("hidden");
     $("#heroSection").classList.add("hidden");
-    $("#roleLabel").textContent = state.user.role === "ADMIN" ? "ADMINISTRATOR" : "KARYAWAN";
-    $("#welcomeTitle").textContent = "Halo, " + state.user.displayName;
-    $("#welcomeSubtitle").textContent = state.user.role === "ADMIN" ? "Kelola master data dan operasional seluruh lapak." : "Anda hanya dapat mengakses lapak yang ditugaskan.";
+    $("#profileSummary").classList.remove("hidden");
+    $("#logoutButton").classList.remove("hidden");
+    $("#roleLabel").textContent = state.user.role === "ADMIN" ? "PUSAT KONTROL · ADMIN" : "AREA KARYAWAN";
+    $("#welcomeTitle").textContent = state.user.role === "ADMIN" ? "Ringkasan seluruh lapak" : "Aktivitas hari ini";
+    $("#welcomeSubtitle").textContent = state.user.role === "ADMIN"
+      ? "Pantau operasional, laporan, kas, dan hal yang membutuhkan tindak lanjut."
+      : "Lanjutkan pekerjaan lapak Anda melalui alur operasional harian.";
+    $("#profileName").textContent = state.user.displayName || state.user.name || "Pengguna";
+    $("#profileRole").textContent = state.user.role === "ADMIN" ? "Admin · Semua lapak" : "Karyawan · Lapak tugas";
+    $("#avatarText").textContent = String(state.user.displayName || state.user.name || "KA").trim().split(/\\s+/).map((part) => part[0]).join("").slice(0,2).toUpperCase();
+    $("#roleChip").textContent = state.user.role === "ADMIN" ? "ADMIN" : "KARYAWAN";
     renderOutlets(state.outlets);
     state.selectedOutletId = state.selectedOutletId || (state.outlets[0] ? state.outlets[0].outletId : "");
     state.businessDate = state.businessDate || todayJakarta();
+    $("#todayDateLabel").textContent = formatDate(state.businessDate);
+    const selectedOutlet = state.outlets.find((outlet) => outlet.outletId === state.selectedOutletId);
+    $("#sideContextLabel").textContent = state.user.role === "ADMIN" ? "RUANG KERJA ADMIN" : "LAPAK TUGAS";
+    $("#sideContextName").textContent = state.user.role === "ADMIN" ? "Semua lapak" : (selectedOutlet ? selectedOutlet.outletName : "Belum ada lapak");
+    $("#sideContextSub").textContent = state.user.role === "ADMIN" ? state.outlets.length + " lapak terdaftar" : "Tanggal " + formatDate(state.businessDate);
+    $("#adminBottomNav").classList.toggle("hidden", state.user.role !== "ADMIN");
+    $("#employeeBottomNav").classList.toggle("hidden", state.user.role === "ADMIN");
+    $("#adminMoreLinks").classList.toggle("hidden", state.user.role !== "ADMIN");
+    $("#employeeMoreLinks").classList.toggle("hidden", state.user.role === "ADMIN");
+    $("#mobileMorePanel").classList.add("hidden");
     if (state.user.role === "ADMIN") {
       $("#adminNav").classList.remove("hidden");
       $("#employeeNav").classList.add("hidden");
@@ -673,7 +696,10 @@
   function showAppView(view) {
     state.activeAppView = view;
     const isAdmin = state.user && state.user.role === "ADMIN";
-    document.querySelectorAll("[data-app-view]").forEach((button) => button.classList.toggle("active", button.dataset.appView === view));
+    document.querySelectorAll("[data-app-view]").forEach((button) => {
+      button.classList.toggle("active", button.dataset.appView === view);
+    });
+    $("#mobileMorePanel").classList.add("hidden");
     if (isAdmin) {
       $("#adminWorkspace").classList.toggle("hidden", view !== "master-data");
       $("#adminOperationalPanel").classList.toggle("hidden", view === "master-data");
@@ -805,52 +831,129 @@
   async function renderAdminDashboard(root) {
     const data = await apiCall("dashboard.summary.get", { businessDate: state.businessDate });
     const outlets = data.outlets || [];
-    const sales = outlets.reduce((sum, item) => sum + Number(item.grossSales || 0), 0);
-    const stock = outlets.reduce((sum, item) => sum + Number(item.stockUnits || 0), 0);
-    root.innerHTML = moduleHeader("Dashboard seluruh lapak", "Ringkasan tanggal " + formatDate(state.businessDate)) +
-      '<div class="module-grid">' +
-      '<div class="metric"><small>Lapak aktif</small><strong>' + outlets.length + '</strong></div>' +
-      '<div class="metric"><small>Total penjualan tercatat</small><strong>' + money(data.totals && data.totals.grossSales || sales) + '</strong></div>' +
-      '<div class="metric"><small>Stok tersedia</small><strong>' + stock + ' pcs</strong></div>' +
-      '<div class="metric"><small>Laporan menunggu</small><strong>' + Number(data.pendingReports || 0) + '</strong></div>' +
-      '<div class="metric"><small>Kas gabungan tersedia</small><strong>' + money(data.totals && data.totals.cashConsolidated || 0) + '</strong></div>' +
-      '<div class="metric"><small>QRIS/TF belum settle</small><strong>' + money(data.totals && data.totals.qrisTransferAwaitingSettlement || 0) + '</strong></div>' +
-      '<div class="metric"><small>Modal Beli Putus</small><strong>' + money(data.totals && data.totals.buyPutusCapitalCost || 0) + '</strong></div>' +
-      '<div class="metric"><small>Hak supplier</small><strong>' + money(data.totals && data.totals.supplierRights || 0) + '</strong></div>' +
-      '<div class="metric"><small>Pengeluaran</small><strong>' + money(data.totals && data.totals.operationalExpenses || 0) + '</strong></div>' +
-      '<div class="metric"><small>Estimasi laba operasional</small><strong>' + money(data.totals && data.totals.operatingProfit || 0) + '</strong></div></div>' +
-      '<div class="module-card"><h4>Status per lapak</h4><div class="data-list">' +
-      (outlets.length ? outlets.map((item) => '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(item.outletName) +
-        '</strong><small>' + escapeHtml(item.dayStatus) + ' · ' + Number(item.stockUnits || 0) + ' unit stok · Kas fisik ' + money(item.physicalWallet) +
-        '</small></div><div><strong>' + money(item.profit && item.profit.operatingProfit || 0) + '</strong><small>Estimasi laba</small><small>Penjualan ' + money(item.grossSales) + '</small></div></div>').join("") :
-        '<div class="empty-state">Belum ada lapak aktif. Tambahkan lapak melalui Master Data.</div>') +
-      '</div></div>' + moduleMessageHtml();
+    const firstOfMonth = state.businessDate.slice(0, 7) + "-01";
+    let pending = [];
+    try {
+      const queue = await apiCall("reports.daily.list", {
+        fromDate: firstOfMonth, toDate: state.businessDate, outletId: "", status: "SUBMITTED"
+      });
+      pending = (queue.reports || []).filter((row) => row.status === "SUBMITTED");
+    } catch (error) {
+      // Keep the summary useful if the report queue is temporarily unavailable.
+    }
+    const grossSales = Number(data.totals && data.totals.grossSales || outlets.reduce((sum, item) => sum + Number(item.grossSales || 0), 0));
+    const operatingProfit = Number(data.totals && data.totals.operatingProfit || 0);
+    const cashConsolidated = Number(data.totals && data.totals.cashConsolidated || 0);
+    const pendingCount = Number(data.pendingReports || pending.length);
+    root.innerHTML = moduleHeader("Dashboard seluruh lapak", "Pantau kondisi hari ini dan dahulukan laporan atau selisih yang perlu ditindaklanjuti.") +
+      '<section class="attention-section">' +
+        '<div class="section-heading"><div><h2>Perlu perhatian</h2><p>Antrean yang membutuhkan pemeriksaan Admin.</p></div>' +
+        '<button class="text-link" type="button" data-app-view="reports">Lihat semua laporan</button></div>' +
+        (pending.length ? '<div class="attention-list">' + pending.slice(0,5).map((row) =>
+          '<article class="attention-row"><div class="attention-indicator"></div><div class="data-row-main"><strong>' +
+          escapeHtml(row.outletName) + ' · ' + escapeHtml(formatDate(row.businessDate)) +
+          '</strong><small>Menunggu pemeriksaan · Penjualan ' + money(row.grossSalesAmount) +
+          ' · Revisi ' + Number(row.revision || 1) + '</small></div><button class="small-button" type="button" data-app-view="reports">Periksa</button></article>'
+        ).join("") + '</div>' :
+        '<div class="empty-state compact-empty"><strong>Tidak ada laporan yang menunggu.</strong><p>' +
+        (pendingCount ? pendingCount + ' laporan terindikasi menunggu. Buka daftar laporan untuk memeriksa antrean.' : 'Antrean pemeriksaan sudah bersih untuk periode ini.') +
+        '</p><button class="small-button" type="button" data-app-view="reports">Buka laporan lapak</button></div>') +
+      '</section>' +
+      '<div class="section-heading"><div><h2>Ringkasan usaha</h2><p>Angka konsolidasi pada ' + escapeHtml(formatDate(state.businessDate)) + '.</p></div></div>' +
+      '<div class="module-grid admin-kpis">' +
+        '<div class="metric"><small>Total penjualan</small><strong>' + money(grossSales) + '</strong><span class="metric-foot">Seluruh lapak</span></div>' +
+        '<div class="metric"><small>Estimasi laba operasional</small><strong>' + money(operatingProfit) + '</strong><span class="metric-foot">Belum final sebelum laporan disetujui</span></div>' +
+        '<div class="metric"><small>Kas gabungan tersedia</small><strong>' + money(cashConsolidated) + '</strong><span class="metric-foot">Saldo uang usaha</span></div>' +
+        '<div class="metric"><small>Laporan menunggu</small><strong>' + pendingCount + '</strong><span class="metric-foot">Perlu pemeriksaan Admin</span></div>' +
+      '</div>' +
+      '<div class="section-heading"><div><h2>Monitoring lapak</h2><p>Bandingkan penjualan, laba sementara, dompet, dan status operasional.</p></div></div>' +
+      (outlets.length ? '<div class="outlet-grid">' + outlets.map((item) => {
+        const status = String(item.dayStatus || "Belum dibuka");
+        const badge = /complete|closed|approved/i.test(status) ? "good" : (/open|pending|waiting/i.test(status) ? "warn" : "");
+        return '<article class="outlet-card"><div class="outlet-top"><div><strong class="outlet-name">' + escapeHtml(item.outletName) +
+          '</strong><small class="outlet-address">' + Number(item.stockUnits || 0) + ' unit stok tersedia</small></div><span class="status-chip ' + badge + '">' + escapeHtml(status) + '</span></div>' +
+          '<div class="outlet-stats"><div><small class="outlet-stat-label">Penjualan</small><strong class="outlet-stat-value">' + money(item.grossSales) + '</strong></div>' +
+          '<div><small class="outlet-stat-label">Laba sementara</small><strong class="outlet-stat-value">' + money(item.profit && item.profit.operatingProfit || 0) + '</strong></div>' +
+          '<div><small class="outlet-stat-label">Dompet fisik</small><strong class="outlet-stat-value">' + money(item.physicalWallet) + '</strong></div></div>' +
+          '<div class="outlet-card-actions"><button class="small-button" type="button" data-app-view="reports">Lihat laporan</button></div></article>';
+      }).join("") + '</div>' : '<div class="empty-state"><strong>Belum ada lapak aktif.</strong><p>Tambahkan lapak di Master Data untuk memulai pengaturan usaha.</p><button class="button button-primary" type="button" data-app-view="master-data">Tambah lapak</button></div>') +
+      '<div class="section-heading"><div><h2>Angka pembentuk</h2><p>Saldo, modal, kewajiban, dan laba ditampilkan terpisah.</p></div></div>' +
+      '<div class="module-grid supporting-metrics">' +
+        '<div class="metric"><small>QRIS/Transfer belum settle</small><strong>' + money(data.totals && data.totals.qrisTransferAwaitingSettlement || 0) + '</strong></div>' +
+        '<div class="metric"><small>Modal Beli Putus</small><strong>' + money(data.totals && data.totals.buyPutusCapitalCost || 0) + '</strong></div>' +
+        '<div class="metric"><small>Hak supplier</small><strong>' + money(data.totals && data.totals.supplierRights || 0) + '</strong></div>' +
+        '<div class="metric"><small>Pengeluaran operasional</small><strong>' + money(data.totals && data.totals.operationalExpenses || 0) + '</strong></div>' +
+      '</div>' + moduleMessageHtml();
   }
 
   async function renderEmployeeHome(root) {
     const data = await apiCall("dashboard.summary.get", { outletId: state.selectedOutletId, businessDate: state.businessDate });
     const item = (data.outlets || [])[0] || {};
     const attendance = await apiCall("attendance.mine", { fromDate: state.businessDate, toDate: state.businessDate });
-    const todayAttendance = (attendance.attendances || []).filter((row) => row.outletId === state.selectedOutletId)[0];
-    root.innerHTML = moduleHeader("Aktivitas hari ini", "Lapak dan pekerjaan utama Anda.") +
-      '<form id="employeeContextForm" class="module-form module-card">' + moduleDateOutletFields(true) +
-      '<button class="button button-primary" type="submit">Terapkan lapak dan tanggal</button></form>' +
-      '<div class="module-grid">' +
-      '<div class="metric"><small>Penjualan hari ini</small><strong>' + money(item.grossSales) + '</strong></div>' +
-      '<div class="metric"><small>Stok tersedia</small><strong>' + Number(item.stockUnits || 0) + ' unit</strong></div>' +
-      '<div class="metric"><small>Status lapak</small><strong>' + escapeHtml(item.dayStatus || "Belum dibuka") + '</strong></div>' +
-      '<div class="metric"><small>Saldo penghasilan</small><strong>' + money(data.myEarningsBalance || 0) + '</strong></div></div>' +
-      '<div class="module-card"><h4>Status absensi</h4><p class="muted">' +
-      (todayAttendance ? (todayAttendance.status === "OPEN" ? "Sudah absen masuk pukul " + escapeHtml(todayAttendance.clockInAt) + ". Belum absen keluar." : "Sudah lengkap.") : "Belum ada absensi untuk tanggal ini.") +
-      '</p><div class="form-actions"><button class="button button-primary" type="button" data-app-view="attendance">Buka absensi</button><button class="button button-quiet" type="button" data-app-view="stock">Input stok</button></div></div>' +
-      '<div class="callout">Urutan kerja: absen masuk → persiapan dan penerimaan stok → penjualan → hitung sisa per sumber dan uang tunai → kirim laporan → absen keluar.</div>' +
+    const todayAttendance = (attendance.attendances || []).filter((row) => row.outletId === state.selectedOutletId)[0] || null;
+    const isClockedIn = todayAttendance && todayAttendance.status === "OPEN";
+    const stockReady = Number(item.stockUnits || 0) > 0;
+    const salesReady = Number(item.grossSales || 0) > 0;
+    const reportStatus = String(item.reportStatus || "");
+    const attendanceText = todayAttendance ? (isClockedIn ? "Sudah masuk · belum absen pulang" : "Absensi hari ini lengkap") : "Belum absen masuk";
+    const quick = [
+      { view: "stock", icon: "▦", title: "Persiapan & stok", copy: "Rencanakan dan terima kue" },
+      { view: "sales", icon: "＋", title: "Catat penjualan", copy: "Input jumlah produk terjual" },
+      { view: "orders", icon: "▣", title: "Pesanan pelanggan", copy: "Lihat dan perbarui pesanan" },
+      { view: "closing", icon: "✓", title: "Rekap & kirim", copy: "Tutup lapak dan kirim laporan" }
+    ];
+    const progress = [
+      { label: "Absensi", detail: attendanceText, done: Boolean(todayAttendance) },
+      { label: "Stok lapak", detail: stockReady ? Number(item.stockUnits) + " unit stok tersedia" : "Belum ada stok diterima", done: stockReady },
+      { label: "Penjualan", detail: salesReady ? money(item.grossSales) + " tercatat" : "Belum ada penjualan", done: salesReady },
+      { label: "Rekap harian", detail: reportStatus ? reportStatus.replace(/_/g, " ") : "Periksa dan kirim sebelum pulang", done: /SUBMITTED|APPROVED/i.test(reportStatus) }
+    ];
+    const completed = progress.filter((row) => row.done).length;
+    root.innerHTML = moduleHeader("Aktivitas hari ini", "Selesaikan pekerjaan lapak secara berurutan. Data keuangan usaha lain tidak ditampilkan di area karyawan.") +
+      '<form id="employeeContextForm" class="module-form context-card">' + moduleDateOutletFields(true) +
+        '<button class="button button-quiet" type="submit">Terapkan lapak & tanggal</button></form>' +
+      '<div class="employee-hero-card"><div class="employee-hero-copy"><p class="eyebrow">PENGHASILAN SAYA</p><span class="employee-earnings-value">' + money(data.myEarningsBalance || 0) + '</span><small>Saldo belum ditarik</small></div><div class="employee-hero-side"><span class="hero-side-label">STATUS LAPAK</span><strong>' + escapeHtml(item.dayStatus || "Belum dibuka") + '</strong><small>Dompet fisik ' + money(item.physicalWallet || 0) + '</small></div></div>' +
+      '<div class="section-heading"><div><h2>Tugas hari ini</h2><p>' + completed + ' dari 4 langkah sudah tercatat.</p></div><span class="progress-percent">' + Math.round(completed / progress.length * 100) + '%</span></div>' +
+      '<div class="progress-overview"><div class="progress-track"><span style="width:' + (completed / progress.length * 100) + '%"></span></div><div class="progress-list">' +
+        progress.map((row) => '<div class="progress-item"><span class="progress-icon ' + (row.done ? "" : "pending") + '">' + (row.done ? "✓" : "•") + '</span><div><strong class="progress-title">' + escapeHtml(row.label) + '</strong><small class="progress-copy">' + escapeHtml(row.detail) + '</small></div><span class="status-chip ' + (row.done ? "good" : "warn") + '">' + (row.done ? "Tercatat" : "Belum") + '</span></div>').join("") +
+      '</div></div>' +
+      '<div class="section-heading"><div><h2>Akses cepat</h2><p>Pilih aktivitas yang ingin dilanjutkan.</p></div></div>' +
+      '<div class="quick-grid employee-quick-grid">' + quick.map((row) => '<button class="quick-card" type="button" data-app-view="' + row.view + '"><span class="quick-icon">' + row.icon + '</span><span><strong>' + row.title + '</strong><small>' + row.copy + '</small></span><span class="quick-arrow">›</span></button>').join("") + '</div>' +
+      '<section class="module-card home-attendance-card"><div class="card-header"><div><h4>Absensi hari ini</h4><p class="card-sub">' + escapeHtml(attendanceText) + '</p></div><span class="status-chip ' + (todayAttendance ? (isClockedIn ? "warn" : "good") : "warn") + '">' + (todayAttendance ? (isClockedIn ? "Sedang bekerja" : "Lengkap") : "Belum masuk") + '</span></div>' +
+      (todayAttendance && !isClockedIn ? '<div class="notice success">Absensi hari ini sudah lengkap. Terima kasih sudah menyelesaikan tugas.</div>' :
+        '<form id="homeAttendanceForm" class="module-form">' +
+          (!todayAttendance ? '<div class="field"><label>Jenis hari kerja</label><select name="shiftType"><option value="FULL">Sehari penuh</option><option value="HALF">Setengah hari</option></select></div>' : '') +
+          '<button class="button button-primary" type="submit" name="mode" value="' + (isClockedIn ? "clockOut" : "clockIn") + '">' + (isClockedIn ? "Absen pulang" : "Absen masuk & buka lapak") + '</button>' +
+        '</form>') + '</section>' +
+      '<div class="callout">Urutan kerja yang disarankan: absen masuk → siapkan dan terima stok → catat penjualan → rekap sisa dan kas → kirim laporan.</div>' +
       moduleMessageHtml();
-    const form = $("#employeeContextForm");
-    form.addEventListener("submit", (event) => {
+    $("#employeeContextForm").addEventListener("submit", (event) => {
       event.preventDefault();
+      const form = event.currentTarget;
       state.selectedOutletId = form.querySelector('[name="outletId"]').value;
       state.businessDate = form.querySelector('[name="businessDate"]').value;
+      state.closingWizardStep = 1;
       showAppView("employee-home");
+    });
+    const homeAttendanceForm = $("#homeAttendanceForm");
+    if (homeAttendanceForm) homeAttendanceForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const mode = event.submitter ? event.submitter.value : "clockIn";
+      try {
+        if (mode === "clockOut") {
+          if (!todayAttendance) throw new Error("Data absensi tidak ditemukan.");
+          await apiCall("attendance.clockOut", { attendanceId: todayAttendance.attendanceId, note: "" });
+          renderSuccess("Absen pulang berhasil disimpan.");
+        } else {
+          await apiCall("attendance.clockIn", {
+            outletId: state.selectedOutletId, businessDate: state.businessDate,
+            shiftType: form.querySelector('[name="shiftType"]').value
+          });
+          renderSuccess("Absen masuk berhasil. Lapak hari ini sudah dibuka.");
+        }
+        await renderEmployeeHome(root);
+      } catch (error) { renderError(error.message); }
     });
   }
 
@@ -913,32 +1016,69 @@
   async function renderEmployeeStock(root) {
     const plan = await apiCall("stock.plan.get", { outletId: state.selectedOutletId, businessDate: state.businessDate });
     const stock = await apiCall("stock.available", { outletId: state.selectedOutletId, businessDate: state.businessDate });
-    root.innerHTML = moduleHeader("Persiapan dan penerimaan stok", "Rencanakan kebutuhan, lalu catat jumlah yang benar-benar diterima.") +
-      '<div class="module-card"><form id="stockPlanForm" class="module-form">' + moduleDateOutletFields(true) +
-      '<h4>Daftar persiapan stok</h4><p class="input-help">Satu produk boleh memiliki beberapa sumber pengadaan. Setiap sumber disimpan terpisah, namun produk tetap satu di penjualan.</p>' +
-      '<div id="stockPlanRows" class="data-list"></div>' +
-      '<div class="form-actions"><button id="addPlanRow" class="button button-quiet" type="button">+ Tambah kebutuhan</button><button class="button button-primary" type="submit">Simpan persiapan</button></div></form></div>' +
-      '<div class="module-card"><h4>Penerimaan aktual</h4><form id="stockReceiveForm" class="module-form">' +
-      '<div class="field"><label>Baris persiapan</label><select name="stockPlanLineId" id="receivePlanLine" required><option value="">Pilih sumber stok</option>' +
-      (plan.items || []).map((row) => '<option value="' + escapeHtml(row.planLineId) + '" data-product="' + escapeHtml(row.productId) + '" data-agreement="' + escapeHtml(row.agreementId) + '" data-remaining="' + row.quantityOutstanding + '" data-planned="' + row.quantityPlanned + '"' +
-        (row.quantityOutstanding <= 0 ? ' disabled' : '') + '>' + escapeHtml(row.productName + " — " + row.supplierName + " (sisa rencana " + row.quantityOutstanding + ")") + '</option>').join("") +
-      '</select></div><div class="inline-fields">' +
-      '<div class="field"><label>Jumlah diterima</label><input name="quantity" type="number" min="1" step="1" required></div>' +
-      '<div class="field"><label>Rusak sebelum diterima</label><input name="damagedBeforeAcceptance" type="number" min="0" step="1" value="0" required></div>' +
-      '</div><div class="inline-fields"><div class="field"><label>Jumlah ditolak</label><input name="rejectedQuantity" type="number" min="0" step="1" value="0" required></div>' +
-      '<div class="field"><label>Alasan selisih (bila ada)</label><input name="discrepancyReason" type="text"></div></div>' +
-      '<label class="check-option"><input type="checkbox" name="deliveryComplete" checked> Penerimaan untuk sumber ini sudah lengkap hari ini</label>' +
-      '<div class="field"><label>Catatan</label><input name="note" type="text" placeholder="Opsional"></div>' +
-      '<button class="button button-primary" type="submit">Simpan penerimaan stok</button></form></div>' +
-      '<div class="module-card"><h4>Stok tersedia per sumber</h4><div class="data-list">' +
-      ((stock.items || []).length ? stock.items.map((item) => '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(item.productName) +
-        '</strong><small>' + escapeHtml(item.supplierName) + ' · ' + escapeHtml(item.procurementType === "BUY_PUTUS" ? "Beli Putus" : "Titip Jual") + '</small></div><strong>' + item.quantityAvailable + ' unit</strong></div>').join("") :
-        '<div class="empty-state">Belum ada stok diterima.</div>') + '</div></div>' +
-      '<div class="module-card"><h4>Kerusakan saat berada di lapak</h4><form id="stockDamageForm" class="module-form">' +
-      '<div class="field"><label>Sumber stok</label><select name="stockReceiptId" required>' + (stock.items || []).map((item) => '<option value="' + escapeHtml(item.stockReceiptId) + '">' + escapeHtml(item.productName + " · " + item.supplierName + " · tersedia " + item.quantityAvailable) + '</option>').join("") + '</select></div>' +
-      '<div class="field"><label>Jumlah rusak</label><input name="quantity" type="number" min="1" step="1" required></div>' +
-      '<div class="field"><label>Alasan kerusakan</label><input name="note" required></div><button class="button button-primary" type="submit">Catat kerusakan</button>' +
-      '<p class="input-help">Kerusakan Beli Putus menjadi kerugian usaha. Kerusakan Titip Jual saat berada di lapak menjadi tanggung jawab lapak.</p></form></div>' + moduleMessageHtml();
+    root.innerHTML = moduleHeader("Persiapan dan penerimaan stok", "Kelola kebutuhan, konfirmasi jumlah yang datang, lalu periksa sisa berdasarkan sumber pemasok.") +
+      '<div class="context-card">' + moduleDateOutletFields(true) + '</div>' +
+      '<nav class="stock-tabs" aria-label="Tahapan stok">' +
+        '<button class="stock-tab active" type="button" data-stock-tab="prep">1. Persiapan</button>' +
+        '<button class="stock-tab" type="button" data-stock-tab="receive">2. Penerimaan</button>' +
+        '<button class="stock-tab" type="button" data-stock-tab="leftover">3. Sisa & kerusakan</button>' +
+      '</nav>' +
+      '<section class="stock-tab-panel" data-stock-panel="prep">' +
+        '<div class="module-card"><div class="card-header"><div><h4>Rencana kebutuhan stok</h4><p class="card-sub">Satu produk dapat berasal dari beberapa sumber. Pilih supplier/kesepakatan saat menyiapkan stok.</p></div></div>' +
+        '<form id="stockPlanForm" class="module-form">' +
+          '<div id="stockPlanRows" class="data-list"></div>' +
+          '<div class="form-actions"><button id="addPlanRow" class="button button-quiet" type="button">+ Tambah kebutuhan</button><button class="button button-primary" type="submit">Simpan persiapan</button></div>' +
+        '</form></div>' +
+        '<div class="wizard-actions"><span></span><button class="button button-primary" type="button" data-stock-go="receive">Lanjut ke penerimaan →</button></div>' +
+      '</section>' +
+      '<section class="stock-tab-panel hidden" data-stock-panel="receive">' +
+        '<div class="module-card"><h4>Konfirmasi barang yang datang</h4><p class="card-sub">Pilih baris rencana yang sesuai. Modal atau hak supplier mengikuti kesepakatan Admin.</p>' +
+        '<form id="stockReceiveForm" class="module-form">' +
+          '<div class="field"><label>Baris persiapan</label><select name="stockPlanLineId" id="receivePlanLine" required><option value="">Pilih sumber stok</option>' +
+            (plan.items || []).map((row) => '<option value="' + escapeHtml(row.planLineId) + '" data-product="' + escapeHtml(row.productId) + '" data-agreement="' + escapeHtml(row.agreementId) + '" data-remaining="' + row.quantityOutstanding + '" data-planned="' + row.quantityPlanned + '"' +
+              (row.quantityOutstanding <= 0 ? ' disabled' : '') + '>' + escapeHtml(row.productName + " — " + row.supplierName + " · sisa rencana " + row.quantityOutstanding) + '</option>').join("") +
+          '</select></div>' +
+          '<div class="inline-fields">' +
+            '<div class="field"><label>Jumlah diterima</label><input name="quantity" type="number" min="1" step="1" required></div>' +
+            '<div class="field"><label>Rusak sebelum diterima</label><input name="damagedBeforeAcceptance" type="number" min="0" step="1" value="0" required></div>' +
+          '</div>' +
+          '<div class="inline-fields">' +
+            '<div class="field"><label>Jumlah ditolak</label><input name="rejectedQuantity" type="number" min="0" step="1" value="0" required></div>' +
+            '<div class="field"><label>Alasan selisih (bila ada)</label><input name="discrepancyReason" type="text"></div>' +
+          '</div>' +
+          '<label class="check-option"><input type="checkbox" name="deliveryComplete" checked> Penerimaan untuk sumber ini sudah lengkap hari ini</label>' +
+          '<div class="field"><label>Catatan</label><input name="note" type="text" placeholder="Opsional"></div>' +
+          '<button class="button button-primary" type="submit">Simpan penerimaan stok</button>' +
+        '</form></div>' +
+        '<div class="wizard-actions"><button class="button button-quiet" type="button" data-stock-go="prep">← Kembali</button><button class="button button-primary" type="button" data-stock-go="leftover">Lanjut ke sisa stok →</button></div>' +
+      '</section>' +
+      '<section class="stock-tab-panel hidden" data-stock-panel="leftover">' +
+        '<div class="module-card"><div class="card-header"><div><h4>Stok tersedia per sumber</h4><p class="card-sub">Sumber tetap dipisahkan untuk rekonsiliasi. Produk tetap satu identitas pada halaman penjualan.</p></div></div>' +
+          '<div class="data-list">' +
+            ((stock.items || []).length ? stock.items.map((item) => '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(item.productName) +
+              '</strong><small>' + escapeHtml(item.supplierName) + ' · ' + escapeHtml(item.procurementType === "BUY_PUTUS" ? "Beli Putus · Owner" : "Titip Jual") + '</small></div><strong>' + item.quantityAvailable + ' unit</strong></div>').join("") :
+              '<div class="empty-state">Belum ada stok diterima. Selesaikan penerimaan stok terlebih dahulu.</div>') +
+          '</div></div>' +
+        '<div class="module-card"><h4>Kerusakan saat berada di lapak</h4><p class="card-sub">Catat barang yang rusak setelah diterima, bukan kerusakan sebelum penerimaan.</p>' +
+          '<form id="stockDamageForm" class="module-form">' +
+            '<div class="field"><label>Sumber stok</label><select name="stockReceiptId" required>' + (stock.items || []).map((item) => '<option value="' + escapeHtml(item.stockReceiptId) + '">' + escapeHtml(item.productName + " · " + item.supplierName + " · tersedia " + item.quantityAvailable) + '</option>').join("") + '</select></div>' +
+            '<div class="inline-fields"><div class="field"><label>Jumlah rusak</label><input name="quantity" type="number" min="1" step="1" required></div><div class="field"><label>Alasan kerusakan</label><input name="note" required></div></div>' +
+            '<button class="button button-primary" type="submit">Catat kerusakan</button>' +
+            '<p class="input-help">Kerusakan Beli Putus menjadi kerugian usaha. Kerusakan Titip Jual saat berada di lapak menjadi tanggung jawab lapak.</p>' +
+          '</form></div>' +
+        '<div class="wizard-actions"><button class="button button-quiet" type="button" data-stock-go="receive">← Kembali</button></div>' +
+      '</section>' + moduleMessageHtml();
+
+    const stockTabs = Array.from(root.querySelectorAll("[data-stock-tab]"));
+    const stockPanels = Array.from(root.querySelectorAll("[data-stock-panel]"));
+    function activateStockTab(name) {
+      state.stockTab = name;
+      stockTabs.forEach((button) => button.classList.toggle("active", button.dataset.stockTab === name));
+      stockPanels.forEach((panel) => panel.classList.toggle("hidden", panel.dataset.stockPanel !== name));
+    }
+    stockTabs.forEach((button) => button.addEventListener("click", () => activateStockTab(button.dataset.stockTab)));
+    activateStockTab(state.stockTab || "prep");
+    root.querySelectorAll("[data-stock-go]").forEach((button) => button.addEventListener("click", () => activateStockTab(button.dataset.stockGo)));
 
     const rows = root.querySelector("#stockPlanRows");
     (plan.items || []).forEach((line) => appendPlanRow(root, plan.products || [], plan.agreements || [], line));
@@ -961,8 +1101,6 @@
       event.preventDefault();
       const form = event.currentTarget;
       try {
-        state.selectedOutletId = form.querySelector('[name="outletId"]').value;
-        state.businessDate = form.querySelector('[name="businessDate"]').value;
         const items = Array.from($("#stockPlanRows").querySelectorAll("[data-plan-row]")).map((row) => ({
           productId: row.querySelector('[name="productId"]').value,
           agreementId: row.querySelector('[name="agreementId"]').value,
@@ -971,8 +1109,8 @@
         })).filter((item) => item.productId && item.agreementId && item.quantityPlanned);
         if (!items.length) throw new Error("Masukkan minimal satu kebutuhan stok.");
         await apiCall("stock.plan.save", { outletId: state.selectedOutletId, businessDate: state.businessDate, items: items });
-        renderSuccess("Persiapan stok tersimpan.");
         await renderEmployeeStock(root);
+        renderSuccess("Persiapan stok tersimpan.");
       } catch (error) { renderError(error.message); }
     });
     if ($("#stockDamageForm")) $("#stockDamageForm").addEventListener("submit", async (event) => {
@@ -985,8 +1123,9 @@
           quantity: form.querySelector('[name="quantity"]').value,
           damageStage: "AT_OUTLET", note: form.querySelector('[name="note"]').value
         });
-        renderSuccess("Kerusakan stok berhasil dicatat.");
+        state.stockTab = "leftover";
         await renderEmployeeStock(root);
+        renderSuccess("Kerusakan stok berhasil dicatat.");
       } catch (error) { renderError(error.message); }
     });
     $("#stockReceiveForm").addEventListener("submit", async (event) => {
@@ -994,14 +1133,12 @@
       const form = event.currentTarget;
       const option = form.querySelector('[name="stockPlanLineId"] option:checked');
       try {
-        state.selectedOutletId = state.selectedOutletId || "";
         if (!option || !option.value) throw new Error("Pilih baris persiapan stok.");
         const quantity = Number(form.querySelector('[name="quantity"]').value);
         const damaged = Number(form.querySelector('[name="damagedBeforeAcceptance"]').value || 0);
         const rejected = Number(form.querySelector('[name="rejectedQuantity"]').value || 0);
         const planned = Number(option.dataset.planned || 0);
         const alreadyOutstanding = Number(option.dataset.remaining || 0);
-        const plannedTotal = planned;
         const reason = form.querySelector('[name="discrepancyReason"]').value;
         const deliveryComplete = form.querySelector('[name="deliveryComplete"]').checked;
         if (deliveryComplete && quantity + damaged + rejected < alreadyOutstanding && !reason.trim()) throw new Error("Alasan selisih wajib diisi bila penerimaan sudah lengkap tetapi jumlah kurang dari rencana.");
@@ -1009,12 +1146,13 @@
           outletId: state.selectedOutletId, businessDate: state.businessDate,
           stockPlanLineId: option.value, productId: option.dataset.product,
           agreementId: option.dataset.agreement, quantity: quantity,
-          plannedQuantity: plannedTotal, damagedBeforeAcceptance: damaged,
+          plannedQuantity: planned, damagedBeforeAcceptance: damaged,
           rejectedQuantity: rejected, discrepancyReason: reason, deliveryComplete: deliveryComplete,
           note: form.querySelector('[name="note"]').value
         });
-        renderSuccess("Penerimaan stok berhasil disimpan.");
+        state.stockTab = "receive";
         await renderEmployeeStock(root);
+        renderSuccess("Penerimaan stok berhasil disimpan.");
       } catch (error) { renderError(error.message); }
     });
   }
@@ -1024,39 +1162,67 @@
     const draft = await apiCall("sales.draft.get", { outletId: state.selectedOutletId, businessDate: state.businessDate });
     const lines = {};
     (draft.productLines || []).forEach((line) => { lines[line.productId] = line; });
-    root.innerHTML = moduleHeader("Penjualan", "Masukkan jumlah produk terjual. Supplier tidak perlu dipilih pada setiap penjualan.") +
+    const products = productsData.products || [];
+    const qtyTotal = products.reduce((sum, product) => sum + Number(lines[product.productId] && lines[product.productId].quantitySold || 0), 0);
+    root.innerHTML = moduleHeader("Penjualan", "Satu produk tampil satu kali. Jumlah terjual dicatat tanpa memilih supplier; sumber direkonsiliasi saat tutup lapak.") +
       '<form id="salesForm" class="module-form">' + moduleDateOutletFields(true) +
-      '<div class="module-card"><h4>Jumlah terjual per produk</h4><div class="data-list">' +
-      (productsData.products || []).map((product) => {
+      '<div class="module-card"><div class="card-header"><div><h4>Jumlah terjual per produk</h4><p class="card-sub">Gunakan tombol − dan + agar input cepat dengan satu tangan.</p></div><div class="field search-field"><input id="salesProductSearch" type="search" placeholder="Cari produk…" aria-label="Cari produk"></div></div>' +
+      '<div class="sale-product-list" id="saleProductList">' +
+      (products.length ? products.map((product) => {
         const line = lines[product.productId] || {};
-        return '<div class="product-sale-row"><div><strong>' + escapeHtml(product.name) + '</strong><small>' +
-          escapeHtml(product.category || product.unit) + ' · ' + money(product.defaultSellingPrice) + ' / ' + escapeHtml(product.unit) + '</small></div>' +
-          '<input name="qty-' + escapeHtml(product.productId) + '" type="number" min="0" step="1" value="' + (line.quantitySold || "") + '" aria-label="Jumlah terjual ' + escapeHtml(product.name) + '"></div>';
-      }).join("") + '</div></div>' +
-      '<div class="module-card"><h4>Pembayaran penjualan</h4><div class="inline-fields">' +
+        const qty = Number(line.quantitySold || 0);
+        return '<div class="product-sale-row" data-product-row data-product-name="' + escapeHtml(product.name.toLowerCase()) + '">' +
+          '<div><strong>' + escapeHtml(product.name) + '</strong><small>' + escapeHtml(product.category || product.unit) + ' · ' + money(product.defaultSellingPrice) + ' / ' + escapeHtml(product.unit) + '</small></div>' +
+          '<div class="sale-row-actions"><button class="qty-btn" type="button" data-quantity-step="-1" data-product-id="' + escapeHtml(product.productId) + '" aria-label="Kurangi ' + escapeHtml(product.name) + '">−</button>' +
+          '<input id="saleQty-' + escapeHtml(product.productId) + '" name="qty-' + escapeHtml(product.productId) + '" type="number" min="0" step="1" value="' + qty + '" aria-label="Jumlah terjual ' + escapeHtml(product.name) + '">' +
+          '<button class="qty-btn" type="button" data-quantity-step="1" data-product-id="' + escapeHtml(product.productId) + '" aria-label="Tambah ' + escapeHtml(product.name) + '">+</button></div></div>';
+      }).join("") : '<div class="empty-state">Belum ada produk aktif. Hubungi Admin untuk menyiapkan katalog produk.</div>') +
+      '</div><div class="sales-total-strip"><span>Jumlah produk terjual</span><strong id="salesQtyTotal">' + qtyTotal + ' unit</strong></div></div>' +
+      '<div class="module-card"><h4>Penerimaan uang</h4><p class="card-sub">Masukkan jumlah yang benar-benar diterima. Tunai dan QRIS/Transfer dicatat terpisah.</p><div class="inline-fields">' +
       '<div class="field"><label>Uang tunai (Rupiah)</label><input name="cash" type="number" min="0" step="1" value="' + Number(draft.paymentTotals && draft.paymentTotals.CASH || 0) + '" required></div>' +
       '<div class="field"><label>QRIS / Transfer (Rupiah)</label><input name="qris" type="number" min="0" step="1" value="' + Number(draft.paymentTotals && draft.paymentTotals.QRIS_TF || 0) + '" required></div></div>' +
-      '<div class="callout">Total Tunai + QRIS/Transfer harus sama dengan hasil penjualan seluruh produk. QRIS/Transfer tidak menambah uang tunai fisik.</div></div>' +
-      '<button class="button button-primary" type="submit">Simpan rekap penjualan</button></form>' + moduleMessageHtml();
+      '<div class="callout">Total Tunai + QRIS/Transfer harus sama dengan nilai penjualan seluruh produk. QRIS/Transfer tidak menambah uang tunai fisik.</div></div>' +
+      '<button class="button button-primary button-full" type="submit">Simpan rekap penjualan</button></form>' + moduleMessageHtml();
+    const list = $("#saleProductList");
+    if (list) list.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-quantity-step]");
+      if (!button) return;
+      const input = $("#saleQty-" + CSS.escape(button.dataset.productId));
+      if (!input) return;
+      input.value = String(Math.max(0, Number(input.value || 0) + Number(button.dataset.quantityStep)));
+      updateQuantityTotal();
+    });
+    if (list) list.addEventListener("input", (event) => {
+      if (event.target.matches('input[name^="qty-"]')) updateQuantityTotal();
+    });
+    const search = $("#salesProductSearch");
+    if (search) search.addEventListener("input", () => {
+      const query = search.value.trim().toLocaleLowerCase("id");
+      list.querySelectorAll("[data-product-row]").forEach((row) => row.classList.toggle("hidden", query && !row.dataset.productName.includes(query)));
+    });
+    function updateQuantityTotal() {
+      const total = Array.from(list.querySelectorAll('input[name^="qty-"]')).reduce((sum, input) => sum + Math.max(0, Number(input.value || 0)), 0);
+      $("#salesQtyTotal").textContent = total + " unit";
+    }
     $("#salesForm").addEventListener("submit", async (event) => {
       event.preventDefault();
       const form = event.currentTarget;
       try {
         state.selectedOutletId = form.querySelector('[name="outletId"]').value;
         state.businessDate = form.querySelector('[name="businessDate"]').value;
-        const lines = (productsData.products || []).map((product) => ({
+        const productLines = products.map((product) => ({
           productId: product.productId,
-          quantitySold: Number(form.querySelector('[name="qty-' + product.productId + '"]').value || 0),
+          quantitySold: Math.max(0, Number(form.querySelector('[name="qty-' + product.productId + '"]').value || 0)),
           unitSellingPrice: Number(product.defaultSellingPrice || 0)
         })).filter((line) => line.quantitySold > 0);
         const cash = Number(form.querySelector('[name="cash"]').value || 0);
         const qris = Number(form.querySelector('[name="qris"]').value || 0);
-        const gross = lines.reduce((sum, line) => {
-          const product = productsData.products.filter((row) => row.productId === line.productId)[0];
-          return sum + line.quantitySold * Number(product.defaultSellingPrice || 0);
-        }, 0);
+        const gross = productLines.reduce((sum, line) => sum + line.quantitySold * line.unitSellingPrice, 0);
         if (cash + qris !== gross) throw new Error("Total pembayaran " + money(cash + qris) + " belum sama dengan total penjualan " + money(gross) + ".");
-        await apiCall("sales.draft.save", { outletId: state.selectedOutletId, businessDate: state.businessDate, paymentTotals: { CASH: cash, QRIS_TF: qris }, productLines: lines });
+        await apiCall("sales.draft.save", {
+          outletId: state.selectedOutletId, businessDate: state.businessDate,
+          paymentTotals: { CASH: cash, QRIS_TF: qris }, productLines: productLines
+        });
         renderSuccess("Rekap penjualan berhasil disimpan. Sumber stok akan direkonsiliasi saat tutup lapak.");
         await renderEmployeeSales(root);
       } catch (error) { renderError(error.message); }
@@ -1071,37 +1237,120 @@
     ]);
     const stock = draft.stock || [];
     const suppliersDue = payableData.suppliers || [];
-    root.innerHTML = moduleHeader("Rekap akhir hari", "Selesaikan pengeluaran dan pembayaran, lalu hitung sisa stok serta uang tunai fisik.") +
-      '<div class="module-card"><h4>Pengeluaran operasional</h4><form id="employeeExpenseForm" class="module-form">' +
-      '<div class="field"><label>Kategori pengeluaran</label><select name="categoryId" required>' + (categories.categories || []).map((item) => '<option value="' + escapeHtml(item.categoryId) + '">' + escapeHtml(item.name) + '</option>').join("") + '</select></div>' +
-      '<div class="inline-fields"><div class="field"><label>Nominal (Rupiah)</label><input name="amount" type="number" min="1" step="1" required></div><div class="field"><label>Sumber uang</label><select disabled><option>Dompet fisik lapak</option></select></div></div>' +
-      '<div class="field"><label>Keterangan</label><input name="note" required></div><button class="button button-primary" type="submit">Catat pengeluaran</button></form></div>' +
-      '<div class="module-card"><h4>Pembayaran supplier Titip Jual</h4>' +
-      (suppliersDue.length ? '<form id="employeeSupplierPaymentForm" class="module-form"><div class="field"><label>Supplier yang masih memiliki tagihan</label><select name="supplierId" required>' +
-        suppliersDue.map((item) => '<option value="' + escapeHtml(item.supplierId) + '" data-outstanding="' + Number(item.outstandingAmount) + '">' + escapeHtml(item.supplierName + " · sisa " + money(item.outstandingAmount)) + '</option>').join("") +
-        '</select></div><div class="field"><label>Nominal dibayar (Rupiah)</label><input name="amount" type="number" min="1" step="1" required></div>' +
-        '<div class="field"><label>Catatan</label><input name="note" type="text" placeholder="Opsional"></div><p class="input-help">Pembayaran mengurangi dompet lapak dan kewajiban supplier. Hak supplier pada laba tidak dikurangi lagi.</p><button class="button button-primary" type="submit">Simpan pembayaran supplier</button></form>' :
-        '<div class="empty-state">Belum ada kewajiban supplier Titip Jual yang menunggu pembayaran.</div>') + '</div>' +
-      '<div class="module-card"><h4>Setor uang tunai ke pusat</h4><form id="employeeRemitForm" class="module-form"><div class="field"><label>Nominal setoran (Rupiah)</label><input name="amount" type="number" min="1" step="1" required></div>' +
-      '<div class="field"><label>Catatan setoran</label><input name="note" required></div><button class="button button-primary" type="submit">Catat setoran ke pusat</button></form></div>' +
-      '<form id="closingForm" class="module-form">' + moduleDateOutletFields(true) +
-      '<div class="module-card"><h4>Hitung sisa per sumber stok</h4><p class="input-help">Terjual per sumber = stok tersedia setelah reservasi pesanan − sisa fisik yang Anda hitung. Stok pesanan tidak dihitung sebagai penjualan reguler.</p><div id="closingSources" class="data-list">' +
-      (stock.length ? stock.map((item) => {
-        const id = escapeHtml(item.stockReceiptId);
-        const policy = item.leftoverPolicy;
-        let disposition = item.procurementType === "BUY_PUTUS" ? '<div class="callout">Sisa Beli Putus otomatis dicatat sebagai kerugian usaha.</div>' :
-          (policy === "EXPIRE_AT_CLOSE" ? '<input type="hidden" name="disposition-' + id + '" value="RETURN_TO_SUPPLIER"><div class="callout">Sisa wajib dikembalikan kepada supplier.</div>' :
-            '<div class="field"><label>Keputusan sisa</label><select name="disposition-' + id + '"><option value="CARRY_NEXT_DAY">Bawa ke hari berikutnya</option><option value="RETURN_TO_SUPPLIER">Kembalikan ke supplier</option></select></div>');
-        return '<div class="source-card" data-source-id="' + id + '" data-procurement-type="' + escapeHtml(item.procurementType) + '">' +
-          '<div class="source-head"><div><strong>' + escapeHtml(item.productName) + '</strong><small>' + escapeHtml(item.supplierName) + ' · ' + escapeHtml(item.procurementType === "BUY_PUTUS" ? "Beli Putus" : "Titip Jual") + '</small></div><span class="status-chip">Tersedia ' + item.quantityAvailable + '</span></div>' +
-          '<div class="source-inputs"><div class="field"><label>Sisa fisik</label><input class="quantity-input" name="remaining-' + id + '" type="number" min="0" max="' + item.quantityAvailable + '" step="1" required></div>' +
-          '<div class="field"><label>Retur aktual</label><input class="quantity-input" name="returned-' + id + '" type="number" min="0" max="' + item.quantityAvailable + '" step="1" value="0" ' + (item.procurementType === "BUY_PUTUS" ? "disabled" : "") + '></div>' +
-          '<div class="field"><label>Terjual hitung</label><input class="quantity-input" name="sold-' + id + '" type="number" value="' + item.quantityAvailable + '" readonly></div></div>' + disposition + '</div>';
-      }).join("") : '<div class="empty-state">Belum ada stok sumber yang tersedia untuk dihitung.</div>') +
-      '</div></div>' +
-      '<div class="module-card"><h4>Hitung uang tunai fisik</h4><div class="field"><label>Uang tunai aktual di dompet (Rupiah)</label><input type="number" name="cashActualAmount" min="0" step="1" required></div><div class="field"><label>Keterangan bila ada selisih</label><textarea name="cashDifferenceNote" placeholder="Jelaskan jika uang aktual berbeda dari saldo seharusnya."></textarea></div><p class="input-help">Hitung uang setelah seluruh transaksi tunai, pengeluaran, pembayaran supplier, dan setoran dicatat.</p></div>' +
-      '<button class="button button-primary" type="submit">Simpan hitung sisa dan kas</button>' +
-      '<button class="button button-quiet" type="button" id="submitDailyReportButton">Kirim laporan ke Admin</button></form>' + moduleMessageHtml();
+    const currentStep = Math.max(1, Math.min(4, Number(state.closingWizardStep || 1)));
+    const productLines = draft.productLines || [];
+    const totalQty = productLines.reduce((sum, row) => sum + Number(row.quantitySold || 0), 0);
+    const totalSales = productLines.reduce((sum, row) => sum + Number(row.gross || (Number(row.quantitySold || 0) * Number(row.unitSellingPrice || 0))), 0);
+    const payment = draft.paymentTotals || {};
+    root.innerHTML = moduleHeader("Rekap akhir hari", "Selesaikan empat tahap penutupan lapak. Data yang sudah dicatat tetap digunakan, tidak perlu dimasukkan ulang.") +
+      '<form id="closingContextForm" class="module-form context-card">' + moduleDateOutletFields(true) +
+        '<button class="button button-quiet" type="submit">Terapkan lapak & tanggal</button></form>' +
+      '<nav class="stepper" aria-label="Tahapan rekap">' +
+        '<button class="step" type="button" data-closing-goto="1"><span class="step-num">1</span><span>Penjualan</span></button><span class="step-line"></span>' +
+        '<button class="step" type="button" data-closing-goto="2"><span class="step-num">2</span><span>Sisa stok</span></button><span class="step-line"></span>' +
+        '<button class="step" type="button" data-closing-goto="3"><span class="step-num">3</span><span>Kas & biaya</span></button><span class="step-line"></span>' +
+        '<button class="step" type="button" data-closing-goto="4"><span class="step-num">4</span><span>Kirim laporan</span></button>' +
+      '</nav>' +
+
+      '<section class="closing-step" data-closing-step="1">' +
+        '<div class="module-card"><div class="card-header"><div><h4>Ringkasan penjualan hari ini</h4><p class="card-sub">Angka dari input penjualan, otomatis ditampilkan sebagai bahan pemeriksaan.</p></div><span class="status-chip good">Data penjualan</span></div>' +
+          '<div class="summary-strip">' +
+            '<div class="summary-cell"><div class="summary-label">Jumlah terjual</div><div class="summary-value">' + totalQty + ' unit</div></div>' +
+            '<div class="summary-cell"><div class="summary-label">Nilai penjualan</div><div class="summary-value">' + money(totalSales) + '</div></div>' +
+            '<div class="summary-cell"><div class="summary-label">Tunai</div><div class="summary-value">' + money(payment.CASH || 0) + '</div></div>' +
+            '<div class="summary-cell"><div class="summary-label">QRIS / Transfer</div><div class="summary-value">' + money(payment.QRIS_TF || 0) + '</div></div>' +
+          '</div>' +
+          (productLines.length ? '<div class="data-list recap-sales-list">' + productLines.map((line) =>
+            '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(line.productName || line.name || "Produk") + '</strong><small>' +
+            Number(line.quantitySold || 0) + ' unit × ' + money(line.unitSellingPrice || line.unitPrice || 0) + '</small></div><strong>' +
+            money(line.gross || Number(line.quantitySold || 0) * Number(line.unitSellingPrice || line.unitPrice || 0)) + '</strong></div>'
+          ).join("") + '</div>' : '<div class="empty-state">Belum ada penjualan tersimpan untuk tanggal ini. Periksa halaman Penjualan sebelum melanjutkan.</div>') +
+          '<div class="callout">Pastikan penerimaan Tunai + QRIS/Transfer sesuai dengan nilai penjualan produk. QRIS/Transfer tidak menambah uang tunai fisik.</div>' +
+        '</div>' +
+        '<div class="wizard-actions"><span></span><button class="button button-primary" type="button" data-closing-goto="2">Lanjut ke sisa stok →</button></div>' +
+      '</section>' +
+
+      '<section class="closing-step hidden" data-closing-step="2">' +
+        '<div class="module-card"><div class="card-header"><div><h4>Hitung sisa stok per sumber</h4><p class="card-sub">Isi setiap sumber penerimaan. Sistem menghitung jumlah terjual dari stok tersedia dan sisa fisik.</p></div></div>' +
+          '<div class="data-list" id="closingSources">' +
+          (stock.length ? stock.map((item) => {
+            const id = escapeHtml(item.stockReceiptId);
+            const policy = item.leftoverPolicy;
+            const disposition = item.procurementType === "BUY_PUTUS"
+              ? '<div class="callout">Sisa Beli Putus menjadi kerugian usaha pada perhitungan periode; tidak ada retur supplier dari dompet lapak.</div>'
+              : (policy === "EXPIRE_AT_CLOSE"
+                ? '<input type="hidden" name="disposition-' + id + '" value="RETURN_TO_SUPPLIER"><div class="callout warn">Sisa wajib dikembalikan kepada supplier sesuai kesepakatan Admin.</div>'
+                : '<div class="field"><label>Keputusan sisa</label><select name="disposition-' + id + '"><option value="CARRY_NEXT_DAY">Bawa ke hari berikutnya</option><option value="RETURN_TO_SUPPLIER">Kembalikan ke supplier</option></select></div>');
+            return '<div class="source-card" data-source-id="' + id + '" data-procurement-type="' + escapeHtml(item.procurementType) + '">' +
+              '<div class="source-head"><div><strong>' + escapeHtml(item.productName) + '</strong><small>' + escapeHtml(item.supplierName) + ' · ' + escapeHtml(item.procurementType === "BUY_PUTUS" ? "Beli Putus · Owner" : "Titip Jual") + '</small></div><span class="status-chip">Tersedia ' + item.quantityAvailable + '</span></div>' +
+              '<div class="source-inputs"><div class="field"><label>Sisa fisik</label><input class="quantity-input" name="remaining-' + id + '" type="number" min="0" max="' + item.quantityAvailable + '" step="1" required></div>' +
+              '<div class="field"><label>Retur aktual</label><input class="quantity-input" name="returned-' + id + '" type="number" min="0" max="' + item.quantityAvailable + '" step="1" value="0" ' + (item.procurementType === "BUY_PUTUS" ? "disabled" : "") + '></div>' +
+              '<div class="field"><label>Terjual hitung</label><input class="quantity-input" name="sold-' + id + '" type="number" value="' + item.quantityAvailable + '" readonly></div></div>' +
+              disposition + '</div>';
+          }).join("") : '<div class="empty-state">Belum ada stok tersedia untuk direkonsiliasi.</div>') +
+          '</div>' +
+        '</div>' +
+        '<div class="wizard-actions"><button class="button button-quiet" type="button" data-closing-goto="1">← Kembali</button><button class="button button-primary" type="button" data-closing-goto="3">Lanjut ke kas & biaya →</button></div>' +
+      '</section>' +
+
+      '<section class="closing-step hidden" data-closing-step="3">' +
+        '<div class="module-card"><h4>Pengeluaran operasional</h4><p class="card-sub">Catat pengeluaran lapak yang benar-benar dibayar dari uang tunai lapak.</p><form id="employeeExpenseForm" class="module-form">' +
+          '<div class="field"><label>Kategori pengeluaran</label><select name="categoryId" required>' + (categories.categories || []).map((item) => '<option value="' + escapeHtml(item.categoryId) + '">' + escapeHtml(item.name) + '</option>').join("") + '</select></div>' +
+          '<div class="inline-fields"><div class="field"><label>Nominal (Rupiah)</label><input name="amount" type="number" min="1" step="1" required></div><div class="field"><label>Sumber uang</label><input type="text" value="Dompet fisik lapak" disabled></div></div>' +
+          '<div class="field"><label>Keterangan</label><input name="note" required></div><button class="button button-primary" type="submit">Catat pengeluaran</button></form></div>' +
+        '<div class="module-card"><h4>Pembayaran supplier Titip Jual</h4>' +
+          (suppliersDue.length ? '<form id="employeeSupplierPaymentForm" class="module-form"><div class="field"><label>Supplier yang masih memiliki tagihan</label><select name="supplierId" required>' +
+            suppliersDue.map((item) => '<option value="' + escapeHtml(item.supplierId) + '" data-outstanding="' + Number(item.outstandingAmount) + '">' + escapeHtml(item.supplierName + " · sisa " + money(item.outstandingAmount)) + '</option>').join("") +
+            '</select></div><div class="inline-fields"><div class="field"><label>Nominal dibayar (Rupiah)</label><input name="amount" type="number" min="1" step="1" required></div><div class="field"><label>Sumber pembayaran</label><input type="text" value="Dompet fisik lapak · Tunai" disabled></div></div>' +
+            '<div class="field"><label>Catatan</label><input name="note" type="text" placeholder="Opsional"></div><p class="input-help">Pembayaran mengurangi dompet lapak dan kewajiban supplier. Hak supplier pada laba tidak dikurangi lagi.</p><button class="button button-primary" type="submit">Simpan pembayaran supplier</button></form>' :
+            '<div class="empty-state">Belum ada kewajiban supplier Titip Jual yang menunggu pembayaran.</div>') +
+        '</div>' +
+        '<div class="module-card"><h4>Setor uang tunai ke pusat</h4><form id="employeeRemitForm" class="module-form"><div class="field"><label>Nominal setoran (Rupiah)</label><input name="amount" type="number" min="1" step="1" required></div>' +
+          '<div class="field"><label>Catatan setoran</label><input name="note" required></div><button class="button button-primary" type="submit">Catat setoran ke pusat</button></form></div>' +
+        '<div class="wizard-actions"><button class="button button-quiet" type="button" data-closing-goto="2">← Kembali</button><button class="button button-primary" type="button" data-closing-goto="4">Lanjut ke pemeriksaan →</button></div>' +
+      '</section>' +
+
+      '<section class="closing-step hidden" data-closing-step="4">' +
+        '<div class="module-card"><h4>Hitung uang tunai fisik</h4><p class="card-sub">Bandingkan uang yang benar-benar ada di dompet dengan saldo yang seharusnya.</p>' +
+          '<form id="closingForm" class="module-form">' +
+            '<input type="hidden" name="outletId" value="' + escapeHtml(state.selectedOutletId) + '">' +
+            '<input type="hidden" name="businessDate" value="' + escapeHtml(state.businessDate) + '">' +
+            '<div class="field"><label>Uang tunai aktual di dompet (Rupiah)</label><input type="number" name="cashActualAmount" min="0" step="1" required></div>' +
+            '<div class="field"><label>Keterangan jika ada selisih</label><textarea name="cashDifferenceNote" placeholder="Jelaskan bila uang aktual berbeda dari saldo yang seharusnya."></textarea></div>' +
+            '<div class="callout">Pastikan pengeluaran, pembayaran supplier, dan setoran tunai sudah dicatat sebelum menghitung dompet.</div>' +
+            '<button class="button button-primary" type="submit">Simpan hitung sisa & kas</button>' +
+            '<button class="button button-success" type="button" id="submitDailyReportButton">Kirim laporan ke Admin</button>' +
+          '</form>' +
+        '</div>' +
+        '<div class="wizard-actions"><button class="button button-quiet" type="button" data-closing-goto="3">← Kembali</button><span class="form-hint">Setelah dikirim, laporan menunggu pemeriksaan Admin.</span></div>' +
+      '</section>' + moduleMessageHtml();
+
+    function activateClosingStep(step) {
+      state.closingWizardStep = Math.max(1, Math.min(4, Number(step) || 1));
+      root.querySelectorAll("[data-closing-step]").forEach((panel) => {
+        panel.classList.toggle("hidden", Number(panel.dataset.closingStep) !== state.closingWizardStep);
+      });
+      root.querySelectorAll("[data-closing-goto]").forEach((button) => {
+        const target = Number(button.dataset.closingGoto);
+        button.classList.toggle("active", target === state.closingWizardStep);
+      });
+      root.querySelectorAll(".stepper .step").forEach((button) => {
+        const target = Number(button.dataset.closingGoto);
+        button.classList.toggle("active", target === state.closingWizardStep);
+        button.classList.toggle("done", target < state.closingWizardStep);
+      });
+    }
+    root.querySelectorAll("[data-closing-goto]").forEach((button) => button.addEventListener("click", () => activateClosingStep(button.dataset.closingGoto)));
+    activateClosingStep(currentStep);
+
+    $("#closingContextForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      state.selectedOutletId = form.querySelector('[name="outletId"]').value;
+      state.businessDate = form.querySelector('[name="businessDate"]').value;
+      state.closingWizardStep = 1;
+      await renderEmployeeClosing(root);
+    });
 
     $("#employeeExpenseForm").addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -1113,8 +1362,9 @@
           amount: form.querySelector('[name="amount"]').value, paidFrom: "OUTLET_WALLET",
           note: form.querySelector('[name="note"]').value
         });
-        renderSuccess("Pengeluaran berhasil dicatat dari dompet lapak.");
         await renderEmployeeClosing(root);
+        activateClosingStep(3);
+        renderSuccess("Pengeluaran berhasil dicatat dari dompet lapak.");
       } catch (error) { renderError(error.message); }
     });
 
@@ -1133,8 +1383,9 @@
             amount: amount, paidFrom: "OUTLET_WALLET", method: "CASH",
             paidAt: new Date().toISOString(), note: form.querySelector('[name="note"]').value
           });
-          renderSuccess("Pembayaran supplier tercatat. Saldo dompet dan tagihan supplier sudah diperbarui.");
           await renderEmployeeClosing(root);
+          activateClosingStep(3);
+          renderSuccess("Pembayaran supplier tercatat. Saldo dompet dan tagihan supplier sudah diperbarui.");
         } catch (error) { renderError(error.message); }
       });
     }
@@ -1148,8 +1399,9 @@
           movementType: "CASH_REMIT_TO_CENTRAL", amount: form.querySelector('[name="amount"]').value,
           note: form.querySelector('[name="note"]').value
         });
-        renderSuccess("Setoran ke kas pusat berhasil dicatat sebagai transfer internal.");
         await renderEmployeeClosing(root);
+        activateClosingStep(3);
+        renderSuccess("Setoran ke kas pusat berhasil dicatat sebagai transfer internal.");
       } catch (error) { renderError(error.message); }
     });
 
@@ -1158,15 +1410,11 @@
     closingSources.addEventListener("input", (event) => {
       const row = event.target.closest("[data-source-id]");
       if (!row) return;
-      if (event.target.name && (event.target.name.startsWith("remaining-") || event.target.name.startsWith("returned-"))) {
-        syncClosingSourceRow(row);
-      }
+      if (event.target.name && (event.target.name.startsWith("remaining-") || event.target.name.startsWith("returned-"))) syncClosingSourceRow(row);
     });
     closingSources.addEventListener("change", (event) => {
       const row = event.target.closest("[data-source-id]");
-      if (row && event.target.name && event.target.name.startsWith("disposition-")) {
-        syncClosingSourceRow(row);
-      }
+      if (row && event.target.name && event.target.name.startsWith("disposition-")) syncClosingSourceRow(row);
     });
     $("#closingForm").addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -1199,8 +1447,9 @@
         if (!window.confirm("Kirim laporan harian ini kepada Admin untuk diperiksa?")) return;
         const closingContext = applyClosingFormContext($("#closingForm"));
         await apiCall("dailyReport.submit", closingContext);
-        renderSuccess("Laporan berhasil dikirim dan menunggu pemeriksaan Admin.");
+        state.closingWizardStep = 1;
         await renderEmployeeClosing(root);
+        renderSuccess("Laporan berhasil dikirim dan menunggu pemeriksaan Admin.");
       } catch (error) { renderError(error.message); }
     });
   }
@@ -1639,19 +1888,18 @@
     }));
   }
 
-  document.querySelectorAll("[data-app-view]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const view = button.dataset.appView;
-      if (view === "master-data") {
-        $("#adminWorkspace").classList.remove("hidden");
-        $("#adminOperationalPanel").classList.add("hidden");
-        $("#employeeWorkspace").classList.add("hidden");
-        document.querySelectorAll("[data-app-view]").forEach((node) => node.classList.toggle("active", node.dataset.appView === view));
-        selectView("outlets");
-      } else {
-        showAppView(view);
-      }
-    });
+  document.addEventListener("click", (event) => {
+    const moreToggle = event.target.closest("[data-mobile-more-toggle]");
+    if (moreToggle) {
+      const panel = $("#mobileMorePanel");
+      panel.classList.toggle("hidden");
+      moreToggle.setAttribute("aria-expanded", panel.classList.contains("hidden") ? "false" : "true");
+      return;
+    }
+    const navButton = event.target.closest("[data-app-view]");
+    if (!navButton) return;
+    event.preventDefault();
+    showAppView(navButton.dataset.appView);
   });
 
   document.addEventListener("click", async (event) => {

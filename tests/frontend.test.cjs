@@ -449,3 +449,64 @@ test('closing inventory keeps return quantities inside remaining stock and disab
   assert.equal(soldOut.fields.returned.disabled, true);
   assert.equal(soldOut.fields.returned.value, '0');
 });
+
+
+test('High-fidelity v2 shell provides role-aware desktop sidebar and mobile bottom navigation', () => {
+  const html = read('frontend/index.html');
+  const css = read('frontend/styles.css');
+  const app = read('frontend/js/app.js');
+
+  assert.match(html, /id="adminNav"/);
+  assert.match(html, /id="employeeNav"/);
+  assert.match(html, /id="employeeBottomNav"/);
+  assert.match(html, /id="adminBottomNav"/);
+  assert.match(html, /data-mobile-more-toggle/);
+  assert.match(html, /id="profileSummary"/);
+  assert.match(app, /function showDashboard\(data\)/);
+  assert.match(app, /#employeeBottomNav/);
+  assert.match(app, /#adminBottomNav/);
+  assert.match(app, /function showAppView\(view\)/);
+  assert.match(css, /\.app-layout\s*\{[\s\S]*grid-template-columns:\s*256px/);
+  assert.match(css, /@media\s*\(max-width:\s*760px\)/);
+  assert.match(css, /\.bottom-nav\s*\{/);
+  assert.match(css, /\.nav-button\s*\{\s*min-height:\s*44px/);
+});
+
+test('Employee home, stock tabs, sales quantity controls, and closing wizard preserve live API actions', () => {
+  const app = read('frontend/js/app.js');
+  const css = read('frontend/styles.css');
+
+  assert.match(app, /async function renderEmployeeHome\(root\)/);
+  assert.match(app, /attendance\.clockIn/);
+  assert.match(app, /attendance\.clockOut/);
+  assert.match(app, /data-stock-tab="prep"/);
+  assert.match(app, /data-stock-tab="receive"/);
+  assert.match(app, /data-stock-tab="leftover"/);
+  assert.match(app, /stock\.plan\.save/);
+  assert.match(app, /stock\.receive/);
+  assert.match(app, /stock\.damage\.record/);
+  assert.match(app, /data-quantity-step="-1"/);
+  assert.match(app, /data-quantity-step="1"/);
+  assert.match(app, /sales\.draft\.save/);
+  assert.match(app, /data-closing-step="1"/);
+  assert.match(app, /data-closing-step="2"/);
+  assert.match(app, /data-closing-step="3"/);
+  assert.match(app, /data-closing-step="4"/);
+  assert.match(app, /dailyReport\.stockDisposition\.save/);
+  assert.match(app, /const closingContext = applyClosingFormContext\(\$\("#closingForm"\)\);\s*await apiCall\("dailyReport\.submit", closingContext\)/);
+  assert.match(css, /\.stock-tabs\s*\{/);
+  assert.match(css, /\.stepper\s*\.step\.active/);
+});
+
+test('Admin dashboard prioritizes report attention before business KPIs', () => {
+  const app = read('frontend/js/app.js');
+  const start = app.indexOf('  async function renderAdminDashboard(root) {');
+  const end = app.indexOf('\n  async function renderEmployeeHome(', start);
+  assert.ok(start >= 0 && end > start, 'Admin dashboard renderer must remain present');
+  const dashboard = app.slice(start, end);
+  assert.ok(dashboard.indexOf('Perlu perhatian') >= 0, 'attention queue heading must be rendered');
+  assert.ok(dashboard.indexOf('reports.daily.list') >= 0, 'dashboard must read the current report queue');
+  assert.ok(dashboard.indexOf('Perlu perhatian') < dashboard.indexOf('Ringkasan usaha'), 'attention queue must precede KPI summary');
+  assert.match(dashboard, /outlet-grid/);
+  assert.match(dashboard, /Kas gabungan tersedia/);
+});

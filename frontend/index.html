@@ -1,10 +1,9 @@
 <!doctype html>
 <html lang="id">
-<!-- Foundation release 0.5.3; publish after CI verification. -->
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#6b3f2a">
+  <meta name="theme-color" content="#F7F6F3">
   <meta name="description" content="Aplikasi manajemen operasional Lapak Kue Assyifa.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src https://script.google.com https://script.googleusercontent.com https://*.googleusercontent.com; object-src 'none'; base-uri 'self'; form-action 'self'">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -13,126 +12,214 @@
   <title>Lapak Kue Assyifa</title>
 </head>
 <body>
-  <main class="app-shell">
+  <div class="app-shell">
     <header class="topbar">
-      <div class="brand-mark" aria-hidden="true">KA</div>
-      <div class="brand-copy">
-        <strong>Lapak Kue Assyifa</strong>
-        <span>Manajemen lapak kue pagi</span>
+      <a class="brand" href="./" aria-label="Lapak Kue Assyifa — Beranda">
+        <span class="brand-mark" aria-hidden="true">KA</span>
+        <span class="brand-copy">
+          <strong>Lapak Kue Assyifa</strong>
+          <small>OPERASIONAL LAPAK PAGI</small>
+        </span>
+      </a>
+      <div class="topbar-actions">
+        <span class="connection-pill" id="connectionStatus" role="status" aria-live="polite">Belum terhubung</span>
+        <div class="profile-summary hidden" id="profileSummary">
+          <span class="avatar" id="avatarText" aria-hidden="true">KA</span>
+          <span class="profile-copy">
+            <strong id="profileName">Pengguna</strong>
+            <small id="profileRole">Lapak Kue Assyifa</small>
+          </span>
+        </div>
+        <button class="button button-quiet topbar-logout hidden" id="logoutButton" type="button">Keluar</button>
       </div>
-      <span class="connection-pill" id="connectionStatus" role="status" aria-live="polite">Belum terhubung</span>
     </header>
 
-    <section class="hero" id="heroSection">
-      <p class="eyebrow">OPERASIONAL HARIAN</p>
-      <h1>Semua lapak, lebih tertata.</h1>
-      <p class="hero-copy">Kelola penerimaan kue, penjualan, laporan, dan uang lapak dari satu tempat.</p>
-    </section>
-
-    <section class="panel connection-panel" id="connectionPanel">
-      <div class="panel-heading">
-        <div><p class="eyebrow">KONEKSI APLIKASI</p><h2>Hubungkan ke server</h2></div>
-        <span class="status-dot" id="connectionDot"></span>
-      </div>
-      <p class="muted" id="connectionMessage" role="status" aria-live="polite">Aplikasi perlu terhubung ke server sebelum digunakan.</p>
-      <button class="button button-primary" id="connectButton" type="button">Hubungkan aplikasi</button>
-    </section>
-
-    <section class="panel login-panel hidden" id="loginPanel">
-      <div class="panel-heading">
-        <div><p class="eyebrow">AKSES AKUN</p><h2>Masuk ke aplikasi</h2></div>
-      </div>
-      <form id="loginForm" autocomplete="on">
-        <label for="loginIdentifier">Email atau username</label>
-        <input id="loginIdentifier" name="loginIdentifier" type="text" autocomplete="username" required maxlength="120" placeholder="Masukkan email atau username">
-        <label for="loginPassword">Password</label>
-        <input id="loginPassword" name="password" type="password" autocomplete="current-password" required minlength="10" placeholder="Masukkan password">
-        <p class="form-error" id="loginError" role="alert"></p>
-        <button class="button button-primary button-full" id="loginButton" type="submit">Masuk</button>
-      </form>
-      <p class="tiny-note">Akun dibuat oleh Admin. Pendaftaran mandiri tidak tersedia.</p>
-    </section>
-
-    <section class="dashboard hidden" id="dashboardPanel">
-      <div class="welcome-row">
-        <div>
-          <p class="eyebrow" id="roleLabel">DASHBOARD</p>
-          <h2 id="welcomeTitle">Selamat datang</h2>
-          <p class="muted" id="welcomeSubtitle"></p>
-        </div>
-        <button class="button button-quiet" id="logoutButton" type="button">Keluar</button>
-      </div>
-
-      <nav id="adminNav" class="app-nav hidden" aria-label="Navigasi Admin">
-        <button class="nav-button active" type="button" data-app-view="admin-dashboard">Dashboard</button>
-        <button class="nav-button" type="button" data-app-view="master-data">Master Data</button>
-        <button class="nav-button" type="button" data-app-view="reports">Laporan</button>
-        <button class="nav-button" type="button" data-app-view="finance">Keuangan</button>
-        <button class="nav-button" type="button" data-app-view="staff">Karyawan</button>
-        <button class="nav-button" type="button" data-app-view="orders">Pesanan</button>
-        <button class="nav-button" type="button" data-app-view="recovery">Recovery</button>
-      </nav>
-      <nav id="employeeNav" class="app-nav hidden" aria-label="Navigasi Karyawan">
-        <button class="nav-button active" type="button" data-app-view="employee-home">Beranda</button>
-        <button class="nav-button" type="button" data-app-view="attendance">Absensi</button>
-        <button class="nav-button" type="button" data-app-view="stock">Stok</button>
-        <button class="nav-button" type="button" data-app-view="sales">Penjualan</button>
-        <button class="nav-button" type="button" data-app-view="closing">Rekap</button>
-        <button class="nav-button" type="button" data-app-view="advance">Kasbon</button>
-        <button class="nav-button" type="button" data-app-view="earnings">Penghasilan</button>
-        <button class="nav-button" type="button" data-app-view="orders">Pesanan</button>
-      </nav>
-      <section id="adminOperationalPanel" class="panel workspace hidden">
-        <div id="adminModuleRoot"></div>
-      </section>
-      <section class="panel access-panel">
-        <div class="panel-heading"><div><p class="eyebrow">AKSES LAPAK</p><h3>Lapak yang dapat diakses</h3></div></div>
-        <div id="outletList" class="outlet-list"><p class="muted">Memuat daftar lapak…</p></div>
+    <section class="auth-shell" id="authShell">
+      <section class="hero" id="heroSection">
+        <p class="eyebrow">SISTEM OPERASIONAL LAPAK</p>
+        <h1>Operasional lapak, lebih tertata.</h1>
+        <p class="hero-copy">Kelola stok, penjualan, rekap, dan keuangan setiap lapak dari satu aplikasi.</p>
       </section>
 
-      <section id="adminWorkspace" class="panel workspace hidden">
-        <div class="workspace-heading">
-          <div><p class="eyebrow">PENGELOLAAN USAHA</p><h3>Master Data</h3><p class="muted">Siapkan data dasar sebelum aktivitas operasional dicatat.</p></div>
-        </div>
-        <nav class="master-tabs" aria-label="Menu master data">
-          <button class="tab-button active" type="button" data-view="outlets">Lapak</button>
-          <button class="tab-button" type="button" data-view="employees">Karyawan</button>
-          <button class="tab-button" type="button" data-view="products">Produk</button>
-          <button class="tab-button" type="button" data-view="suppliers">Supplier</button>
-          <button class="tab-button" type="button" data-view="agreements">Kesepakatan</button>
-        </nav>
-        <div class="view-heading">
-          <div><h3 id="viewTitle">Daftar Lapak</h3><p class="muted" id="viewDescription">Atur lapak dan dompet kas fisik masing-masing.</p></div>
-          <button class="button button-primary" id="addEntityButton" type="button">+ Tambah Lapak</button>
-        </div>
-        <p class="form-error" id="workspaceError" role="alert"></p>
-        <div id="entityRows" class="entity-rows"><p class="muted">Memuat data…</p></div>
-
-        <section id="editorPanel" class="editor-panel hidden">
-          <div class="panel-heading">
-            <div><p class="eyebrow">FORMULIR MASTER DATA</p><h3 id="editorTitle">Tambah data</h3></div>
-            <button class="button button-quiet" id="closeEditorButton" type="button">Tutup</button>
+      <section class="panel connection-panel" id="connectionPanel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">KONEKSI APLIKASI</p>
+            <h2>Hubungkan ke server</h2>
           </div>
-          <form id="editorForm">
-            <div id="editorFields" class="editor-fields"></div>
-            <p class="form-error" id="editorError" role="alert"></p>
-            <div class="editor-actions">
-              <button class="button button-quiet" id="cancelEditorButton" type="button">Batal</button>
-              <button class="button button-primary" id="saveEntityButton" type="submit">Simpan</button>
-            </div>
-          </form>
-        </section>
+          <span class="status-dot" id="connectionDot" aria-hidden="true"></span>
+        </div>
+        <p class="muted" id="connectionMessage" role="status" aria-live="polite">Aplikasi perlu terhubung ke server sebelum digunakan.</p>
+        <button class="button button-primary" id="connectButton" type="button">Hubungkan aplikasi</button>
       </section>
 
-      <section id="employeeWorkspace" class="panel workspace hidden">
-        <div id="employeeModuleRoot"></div>
+      <section class="panel login-panel hidden" id="loginPanel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">AKSES AKUN</p>
+            <h2>Selamat datang kembali</h2>
+            <p class="muted">Masuk menggunakan akun yang dibuat Admin.</p>
+          </div>
+          <span class="login-mark" aria-hidden="true">KA</span>
+        </div>
+        <form id="loginForm" autocomplete="on">
+          <label for="loginIdentifier">Email atau username</label>
+          <input id="loginIdentifier" name="loginIdentifier" type="text" autocomplete="username" required maxlength="120" placeholder="Masukkan email atau username">
+          <label for="loginPassword">Password</label>
+          <input id="loginPassword" name="password" type="password" autocomplete="current-password" required minlength="10" placeholder="Masukkan password">
+          <p class="form-error" id="loginError" role="alert"></p>
+          <button class="button button-primary button-full" id="loginButton" type="submit">Masuk ke aplikasi</button>
+        </form>
+        <p class="tiny-note">Pendaftaran mandiri tidak tersedia. Hubungi Admin bila akun atau password bermasalah.</p>
       </section>
+    </section>
+
+    <section class="dashboard-shell hidden" id="dashboardPanel">
+      <div class="app-layout">
+        <aside class="sidebar" aria-label="Menu aplikasi">
+          <div class="side-context">
+            <span class="side-context-label" id="sideContextLabel">RUANG KERJA</span>
+            <strong class="side-context-name" id="sideContextName">Semua lapak</strong>
+            <span class="side-context-sub" id="sideContextSub">Akses sesuai peran</span>
+          </div>
+
+          <nav id="adminNav" class="app-nav hidden" aria-label="Navigasi Admin">
+            <span class="nav-caption">PUSAT KONTROL</span>
+            <button class="nav-button active" type="button" data-app-view="admin-dashboard"><span class="nav-icon" aria-hidden="true">⌂</span><span>Dashboard</span></button>
+            <button class="nav-button" type="button" data-app-view="reports"><span class="nav-icon" aria-hidden="true">▤</span><span>Laporan lapak</span><span class="nav-count hidden" id="navPendingReports">0</span></button>
+            <span class="nav-caption">OPERASIONAL</span>
+            <button class="nav-button" type="button" data-app-view="master-data"><span class="nav-icon" aria-hidden="true">◫</span><span>Produk & supplier</span></button>
+            <button class="nav-button" type="button" data-app-view="orders"><span class="nav-icon" aria-hidden="true">▣</span><span>Pesanan pelanggan</span></button>
+            <span class="nav-caption">KEUANGAN & SDM</span>
+            <button class="nav-button" type="button" data-app-view="finance"><span class="nav-icon" aria-hidden="true">◉</span><span>Kas & keuangan</span></button>
+            <button class="nav-button" type="button" data-app-view="staff"><span class="nav-icon" aria-hidden="true">♙</span><span>Karyawan & gaji</span></button>
+            <span class="nav-caption">PENGENDALIAN</span>
+            <button class="nav-button" type="button" data-app-view="recovery"><span class="nav-icon" aria-hidden="true">↻</span><span>Recovery transaksi</span></button>
+          </nav>
+
+          <nav id="employeeNav" class="app-nav hidden" aria-label="Navigasi Karyawan">
+            <span class="nav-caption">OPERASIONAL HARIAN</span>
+            <button class="nav-button active" type="button" data-app-view="employee-home"><span class="nav-icon" aria-hidden="true">⌂</span><span>Beranda</span></button>
+            <button class="nav-button" type="button" data-app-view="stock"><span class="nav-icon" aria-hidden="true">▦</span><span>Persiapan & stok</span></button>
+            <button class="nav-button" type="button" data-app-view="sales"><span class="nav-icon" aria-hidden="true">＋</span><span>Penjualan</span></button>
+            <button class="nav-button" type="button" data-app-view="orders"><span class="nav-icon" aria-hidden="true">▣</span><span>Pesanan pelanggan</span></button>
+            <button class="nav-button" type="button" data-app-view="closing"><span class="nav-icon" aria-hidden="true">✓</span><span>Rekap harian</span></button>
+            <span class="nav-caption">AKUN SAYA</span>
+            <button class="nav-button" type="button" data-app-view="attendance"><span class="nav-icon" aria-hidden="true">◷</span><span>Absensi</span></button>
+            <button class="nav-button" type="button" data-app-view="earnings"><span class="nav-icon" aria-hidden="true">◉</span><span>Penghasilan saya</span></button>
+            <button class="nav-button" type="button" data-app-view="advance"><span class="nav-icon" aria-hidden="true">＋</span><span>Kasbon</span></button>
+          </nav>
+
+          <div class="side-footer">
+            <strong class="side-footer-title">Lapak Kue Assyifa</strong>
+            <p class="side-footer-copy">Data tersimpan melalui server aplikasi. Pastikan status simpan terkonfirmasi sebelum meninggalkan halaman.</p>
+          </div>
+        </aside>
+
+        <main class="main-content">
+          <div class="welcome-row">
+            <div>
+              <p class="eyebrow" id="roleLabel">DASHBOARD</p>
+              <h1 id="welcomeTitle">Selamat datang</h1>
+              <p class="welcome-subtitle" id="welcomeSubtitle"></p>
+            </div>
+            <div class="welcome-meta">
+              <span class="today-chip" id="todayDateLabel">Operasional harian</span>
+              <span class="role-chip" id="roleChip">Pengguna</span>
+            </div>
+          </div>
+
+          <section id="adminOperationalPanel" class="workspace hidden">
+            <div id="adminModuleRoot"></div>
+          </section>
+
+          <section id="adminWorkspace" class="workspace hidden">
+            <div class="workspace-heading">
+              <div>
+                <p class="eyebrow">PENGELOLAAN USAHA</p>
+                <h2>Master data</h2>
+                <p class="muted">Atur lapak, akun, produk, supplier, dan kesepakatan pengadaan.</p>
+              </div>
+            </div>
+            <nav class="master-tabs" aria-label="Menu master data">
+              <button class="tab-button active" type="button" data-view="outlets">Lapak</button>
+              <button class="tab-button" type="button" data-view="employees">Karyawan</button>
+              <button class="tab-button" type="button" data-view="products">Produk</button>
+              <button class="tab-button" type="button" data-view="suppliers">Supplier</button>
+              <button class="tab-button" type="button" data-view="agreements">Kesepakatan</button>
+            </nav>
+            <div class="view-heading">
+              <div>
+                <h3 id="viewTitle">Daftar Lapak</h3>
+                <p class="muted" id="viewDescription">Atur lokasi lapak dan dompet kas fisik masing-masing.</p>
+              </div>
+              <button class="button button-primary" id="addEntityButton" type="button">+ Tambah Lapak</button>
+            </div>
+            <p class="form-error" id="workspaceError" role="alert"></p>
+            <div id="entityRows" class="entity-rows"><p class="muted">Memuat data…</p></div>
+
+            <section id="editorPanel" class="editor-panel hidden">
+              <div class="panel-heading">
+                <div><p class="eyebrow">FORMULIR MASTER DATA</p><h3 id="editorTitle">Tambah data</h3></div>
+                <button class="button button-quiet" id="closeEditorButton" type="button">Tutup</button>
+              </div>
+              <form id="editorForm">
+                <div id="editorFields" class="editor-fields"></div>
+                <p class="form-error" id="editorError" role="alert"></p>
+                <div class="editor-actions">
+                  <button class="button button-quiet" id="cancelEditorButton" type="button">Batal</button>
+                  <button class="button button-primary" id="saveEntityButton" type="submit">Simpan</button>
+                </div>
+              </form>
+            </section>
+          </section>
+
+          <section id="employeeWorkspace" class="workspace hidden">
+            <div id="employeeModuleRoot"></div>
+          </section>
+
+          <section class="access-panel hidden" aria-hidden="true">
+            <div id="outletList"></div>
+          </section>
+        </main>
+      </div>
+
+      <nav class="bottom-nav employee-bottom-nav" id="employeeBottomNav" aria-label="Navigasi utama Karyawan">
+        <button type="button" data-app-view="employee-home"><span class="bottom-icon">⌂</span><small>Beranda</small></button>
+        <button type="button" data-app-view="stock"><span class="bottom-icon">▦</span><small>Stok</small></button>
+        <button type="button" data-app-view="sales"><span class="bottom-icon">＋</span><small>Penjualan</small></button>
+        <button type="button" data-app-view="closing"><span class="bottom-icon">✓</span><small>Rekap</small></button>
+        <button type="button" data-mobile-more-toggle><span class="bottom-icon">•••</span><small>Lainnya</small></button>
+      </nav>
+
+      <nav class="bottom-nav admin-bottom-nav" id="adminBottomNav" aria-label="Navigasi utama Admin">
+        <button type="button" data-app-view="admin-dashboard"><span class="bottom-icon">⌂</span><small>Dashboard</small></button>
+        <button type="button" data-app-view="reports"><span class="bottom-icon">▤</span><small>Laporan</small></button>
+        <button type="button" data-app-view="master-data"><span class="bottom-icon">◫</span><small>Produk</small></button>
+        <button type="button" data-app-view="finance"><span class="bottom-icon">◉</span><small>Keuangan</small></button>
+        <button type="button" data-mobile-more-toggle><span class="bottom-icon">•••</span><small>Lainnya</small></button>
+      </nav>
+
+      <div class="mobile-more-panel hidden" id="mobileMorePanel">
+        <p class="nav-caption">MENU LAINNYA</p>
+        <div id="employeeMoreLinks" class="more-links">
+          <button type="button" data-app-view="orders">Pesanan pelanggan</button>
+          <button type="button" data-app-view="attendance">Absensi</button>
+          <button type="button" data-app-view="earnings">Penghasilan saya</button>
+          <button type="button" data-app-view="advance">Pengajuan kasbon</button>
+        </div>
+        <div id="adminMoreLinks" class="more-links hidden">
+          <button type="button" data-app-view="orders">Pesanan pelanggan</button>
+          <button type="button" data-app-view="staff">Karyawan & gaji</button>
+          <button type="button" data-app-view="recovery">Recovery transaksi</button>
+        </div>
+      </div>
     </section>
 
     <footer class="footer">
       <span>Lapak Kue Assyifa</span><span>•</span><span>Operasional v0.5.3</span>
     </footer>
-  </main>
+  </div>
 
   <iframe id="gasBridgeFrame" title="Koneksi aman ke server aplikasi" class="bridge-frame" aria-hidden="true"></iframe>
   <script src="./js/config.js" defer></script>
