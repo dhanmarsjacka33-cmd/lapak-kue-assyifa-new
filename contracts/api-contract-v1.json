@@ -513,6 +513,31 @@
       "returns": "report returned for correction; old revision retained"
     },
     {
+      "action": "expenseCategories.list",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": false,
+      "payload": {
+        "activeOnly": "optional boolean"
+      },
+      "returns": "active expense categories"
+    },
+    {
+      "action": "expenseCategories.save",
+      "roles": [
+        "ADMIN"
+      ],
+      "mutating": true,
+      "payload": {
+        "categoryId": "optional UUID",
+        "name": "string",
+        "active": "boolean"
+      },
+      "returns": "saved expense category"
+    },
+    {
       "action": "expenses.create",
       "roles": [
         "ADMIN",
