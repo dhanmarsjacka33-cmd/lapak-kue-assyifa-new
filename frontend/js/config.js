@@ -1,6 +1,6 @@
 /* Public configuration only. Never put secrets or Spreadsheet IDs here. */
 window.APP_CONFIG = Object.freeze({
-  GAS_WEB_APP_URL: "PASTE_GAS_WEB_APP_EXEC_URL_HERE",
+  GAS_WEB_APP_URL: "https://script.google.com/macros/s/AKfycbzCQVfTNyedoyfW1oXgc4GJkvQSP29lWeZ-tJB1UarAFXXysRsD_DvdrH2zecMFcS48eQ/exec",
   BRIDGE_ALLOWED_ORIGINS: [
     "https://script.google.com",
     "https://script.googleusercontent.com"
