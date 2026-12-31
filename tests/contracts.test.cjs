@@ -90,6 +90,23 @@ test('GAS schema and API router are generated/present and schema matches JSON co
   assert.ok(router.includes('FEATURE_NOT_READY'));
 });
 
+test('Admin recovery UI is wired to the read-only paginated API', () => {
+  const index = fs.readFileSync(path.join(root, 'frontend/index.html'), 'utf8');
+  const app = fs.readFileSync(path.join(root, 'frontend/js/app.js'), 'utf8');
+  assert.ok(index.includes('data-app-view="recovery"'));
+
+  const start = app.indexOf('async function renderAdminRecovery(root)');
+  const end = app.indexOf('async function renderAdminDashboard(root)', start);
+  assert.ok(start >= 0 && end > start, 'Admin recovery renderer must exist');
+  const renderer = app.slice(start, end);
+  assert.ok(renderer.includes('"operations.recovery.list"'));
+  assert.ok(renderer.includes('nextOffset'));
+  assert.ok(renderer.includes('hasMore'));
+  assert.ok(renderer.includes('Muat 50 berikutnya'));
+  assert.ok(renderer.includes('tidak melakukan retry atau rollback otomatis'));
+  assert.doesNotMatch(renderer, /operations\.(?:replay|rollback|resolve)\./);
+});
+
 test('GitHub Pages deploy workflow must pass foundation checks before publishing', () => {
   const workflow = fs.readFileSync(path.join(root, '.github/workflows/pages.yml'), 'utf8');
   assert.ok(workflow.includes('node-version: 20'));
