@@ -92,6 +92,7 @@ function makeApiCallHarness(request) {
   const context = {
     state,
     $: () => logoutButton,
+    handleSessionAuthError: () => false,
     MUTATING_ACTIONS: new Set(['auth.login', 'auth.logout', 'sales.draft.save', 'orders.create', 'operations.status.get']),
     TRANSACTION_ACTIONS: new Set(['sales.draft.save', 'orders.create']),
     createRequestId: () => 'request-' + (++nextRequestId),
@@ -309,6 +310,55 @@ test('frontend CSS includes accessible focus states and mobile touch target sizi
   assert.match(css, /:focus-visible/);
   assert.match(css, /\.nav-button\s*\{\s*min-height:\s*44px/);
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
+});
+
+test('expired or revoked sessions return to login without discarding pending transaction markers', () => {
+  const app = read('frontend/js/app.js');
+  const start = app.indexOf('  function isSessionAuthErrorCode(code) {');
+  const end = app.indexOf('\n  function showDashboard(', start);
+  assert.ok(start >= 0 && end > start, 'session expiry helpers must exist');
+
+  const removed = [];
+  let loginShown = false;
+  const dashboardClasses = [];
+  const loginError = { textContent: '' };
+  const context = {
+    state: {
+      sessionToken: 'expired-session',
+      user: { userId: 'employee-1' },
+      pendingOperation: { requestId: 'request-12345678', userId: 'employee-1' }
+    },
+    localStorage: { removeItem: (key) => removed.push(key) },
+    $: (selector) => selector === '#dashboardPanel'
+      ? { classList: { add: (name) => dashboardClasses.push(name) } }
+      : loginError,
+    showLogin: () => { loginShown = true; },
+    showError: (element, message) => { element.textContent = message; },
+    console
+  };
+  vm.runInNewContext(app.slice(start, end) + '\nthis.handleSessionAuthError = handleSessionAuthError;', context);
+
+  assert.equal(context.handleSessionAuthError({ appCode: 'SESSION_EXPIRED' }), true);
+  assert.equal(context.state.sessionToken, null);
+  assert.equal(context.state.user, null);
+  assert.deepEqual(removed, ['lapak.sessionToken']);
+  assert.deepEqual(dashboardClasses, ['hidden']);
+  assert.equal(loginShown, true);
+  assert.match(loginError.textContent, /Silakan masuk kembali/);
+  assert.equal(context.state.pendingOperation.requestId, 'request-12345678');
+
+  const freshContext = {
+    state: { sessionToken: 'valid-session', user: { userId: 'employee-2' }, pendingOperation: null },
+    localStorage: { removeItem: () => { throw new Error('must not remove'); } },
+    $: () => { throw new Error('must not touch DOM'); },
+    showLogin: () => { throw new Error('must not show login'); },
+    showError: () => { throw new Error('must not show error'); },
+    console
+  };
+  vm.runInNewContext(app.slice(start, end) + '\nthis.handleSessionAuthError = handleSessionAuthError;', freshContext);
+  assert.equal(freshContext.handleSessionAuthError({ appCode: 'VALIDATION_ERROR' }), false);
+  assert.equal(freshContext.state.sessionToken, 'valid-session');
+  assert.match(app, /catch \(error\) \{\s*handleSessionAuthError\(error\);/);
 });
 
 test('daily report submit uses the outlet and date selected in the closing form', () => {
