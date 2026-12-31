@@ -332,13 +332,24 @@ function financeDashboardSummary_(context, payload) {
     };
   });
   const totalProfit = results.reduce(function (sum, item) { return sum + Number(item.profit.operatingProfit || 0); }, 0);
+  const accounts = dbReadObjects_("MoneyAccounts").filter(function (row) { return isTrue_(row.is_active); });
+  const centralAccount = accounts.filter(function (row) { return row.account_type === "CENTRAL_CASH" && !row.outlet_id; })[0] || null;
+  const bankAccount = accounts.filter(function (row) { return row.account_type === "BANK" && !row.outlet_id; })[0] || null;
+  const centralBalance = centralAccount ? opAccountBalance_(centralAccount.money_account_id) : 0;
+  const bankBalance = bankAccount ? opAccountBalance_(bankAccount.money_account_id) : 0;
+  const qrisPending = accounts.filter(function (row) { return row.account_type === "QRIS_CLEARING"; }).reduce(function (sum, row) { return sum + opAccountBalance_(row.money_account_id); }, 0);
+  const physicalWalletTotal = results.reduce(function (sum, item) { return sum + item.physicalWallet; }, 0);
   const pendingReports = String(context.user.role) === "ADMIN" ? opReadCommitted_("DailyReports").filter(function (row) { return row.status === "SUBMITTED"; }).length : 0;
   const myEarnings = String(context.user.role) === "EMPLOYEE" ? payrollEmployeeBalance_(context.user.employee_id) : null;
   return {
     businessDate: date, outlets: results, pendingReports: pendingReports,
     totals: {
       grossSales: results.reduce(function (sum, item) { return sum + item.grossSales; }, 0),
-      physicalWallet: results.reduce(function (sum, item) { return sum + item.physicalWallet; }, 0),
+      physicalWallet: physicalWalletTotal,
+      centralCash: centralBalance,
+      bankBalance: bankBalance,
+      cashConsolidated: physicalWalletTotal + centralBalance + bankBalance,
+      qrisTransferAwaitingSettlement: qrisPending,
       operatingProfit: totalProfit,
       buyPutusCapitalCost: results.reduce(function (sum, item) { return sum + Number(item.profit.buyPutusCapitalCost || 0); }, 0),
       supplierRights: results.reduce(function (sum, item) { return sum + Number(item.profit.supplierRights || 0); }, 0),
