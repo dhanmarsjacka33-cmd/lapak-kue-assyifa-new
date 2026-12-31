@@ -94,7 +94,7 @@ Frontend mengizinkan host bridge Google yang diperlukan. Backend membalas hanya 
 2. Pastikan workflow `.github/workflows/pages.yml` menerbitkan folder `frontend/`.
 3. URL Pages yang diharapkan: `https://dhanmarsjacka33-cmd.github.io/lapak-kue-assyifa-new/`.
 4. Origin pada Script Property harus `https://dhanmarsjacka33-cmd.github.io` (tanpa subpath repository).
-5. Service worker memakai scope relatif agar mengikuti subpath repository.
+5. Service worker memakai scope relatif agar mengikuti subpath repository. Untuk aset shell, strategi network-first memperbarui aplikasi saat online dan memakai cache shell terakhir saat offline.
 
 ## I. Verifikasi setelah deployment uji
 
