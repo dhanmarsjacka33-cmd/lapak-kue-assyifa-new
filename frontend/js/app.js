@@ -978,11 +978,24 @@
 
   async function renderAdminStaff(root) {
     const employees = await apiCall("employees.list", { status: "ALL" });
-    root.innerHTML = moduleHeader("Administrasi karyawan", "Kelola profil dan penugasan melalui Master Data. Penyesuaian penghasilan dicatat dengan alasan.") +
+    const requestData = await apiCall("payroll.requests.list", { status: "ALL" });
+    const requests = requestData.requests || [];
+    root.innerHTML = moduleHeader("Administrasi karyawan", "Profil, penyesuaian penghasilan, kasbon dan penarikan.") +
       '<div class="module-card"><h4>Daftar karyawan</h4><div class="data-list">' +
       (employees.employees || []).map((item) => '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(item.name) + '</strong><small>' + escapeHtml(item.loginIdentifier || "Belum memiliki akun") +
         ' · ' + escapeHtml((item.outletNames || []).join(", ")) + ' · ' + escapeHtml(item.status) + '</small></div></div>').join("") +
       '</div><button class="button button-quiet" type="button" data-app-view="master-data">Kelola akun dan tarif di Master Data</button></div>' +
+      '<div class="module-card"><h4>Kasbon dan penarikan penghasilan</h4><div class="data-list">' +
+      (requests.length ? requests.map((row) => '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(row.employeeName) + ' · ' + escapeHtml(row.type === "CASH_ADVANCE" ? "Kasbon" : "Penarikan") +
+        '</strong><small>' + money(row.amountRequested) + ' · ' + escapeHtml(row.status) + ' · ' + escapeHtml(row.note || "") + '</small></div>' +
+        '<div class="list-actions">' +
+        (row.type === "CASH_ADVANCE" && row.status === "PENDING" ? '<button class="small-button" type="button" data-payroll-action="approve-advance" data-id="' + escapeHtml(row.requestId) + '">Setujui</button>' +
+          '<button class="small-button danger" type="button" data-payroll-action="reject-advance" data-id="' + escapeHtml(row.requestId) + '">Tolak</button>' : '') +
+        (row.type === "CASH_ADVANCE" && row.status === "APPROVED" ? '<button class="small-button" type="button" data-payroll-action="disburse-advance" data-id="' + escapeHtml(row.requestId) + '">Cairkan</button>' : '') +
+        (row.type === "WITHDRAWAL" && row.status === "PENDING" ? '<button class="small-button" type="button" data-payroll-action="pay-withdrawal" data-id="' + escapeHtml(row.requestId) + '">Bayar</button>' +
+          '<button class="small-button danger" type="button" data-payroll-action="reject-withdrawal" data-id="' + escapeHtml(row.requestId) + '">Tolak</button>' : '') +
+        '</div></div>').join("") : '<div class="empty-state">Belum ada permintaan kasbon atau penarikan.</div>') +
+      '</div></div>' +
       '<div class="module-card"><h4>Tambahan / koreksi penghasilan</h4><form id="earningAdjustForm" class="module-form">' +
       '<div class="field"><label>Karyawan</label><select name="employeeId" required>' + (employees.employees || []).filter((item) => item.status === "ACTIVE").map((item) => '<option value="' + escapeHtml(item.employeeId) + '">' + escapeHtml(item.name) + '</option>').join("") + '</select></div>' +
       '<div class="inline-fields"><div class="field"><label>Lapak</label>' + outletSelectHtml(state.selectedOutletId) + '</div><div class="field"><label>Tanggal</label><input name="businessDate" type="date" value="' + escapeHtml(state.businessDate) + '" required></div></div>' +
@@ -995,6 +1008,39 @@
         renderSuccess("Penyesuaian penghasilan tersimpan."); await renderAdminStaff(root);
       } catch (error) { renderError(error.message); }
     });
+    root.querySelectorAll("[data-payroll-action]").forEach((button) => button.addEventListener("click", async () => {
+      const id = button.dataset.id;
+      const action = button.dataset.payrollAction;
+      try {
+        if (action === "approve-advance") {
+          const request = requests.filter((row) => row.requestId === id)[0];
+          await apiCall("cashAdvance.decide", { requestId: id, decision: "APPROVE", amountApproved: request.amountRequested, note: "Disetujui Admin" });
+          renderSuccess("Kasbon disetujui. Lanjutkan pencairan bila dana siap.");
+        } else if (action === "reject-advance") {
+          const reason = window.prompt("Alasan penolakan kasbon:", "Tidak dapat disetujui saat ini");
+          if (!reason) return;
+          await apiCall("cashAdvance.decide", { requestId: id, decision: "REJECT", note: reason });
+          renderSuccess("Pengajuan kasbon ditolak.");
+        } else if (action === "disburse-advance" || action === "pay-withdrawal") {
+          const paidFrom = window.prompt("Sumber dana: ketik OUTLET_WALLET, CENTRAL_CASH, atau BANK.", "CENTRAL_CASH");
+          if (!paidFrom) return;
+          const source = paidFrom.toUpperCase();
+          const method = source === "BANK" ? "TRANSFER" : "CASH";
+          if (action === "disburse-advance") {
+            await apiCall("cashAdvance.disburse", { requestId: id, paidFrom: source, method: method, paidAt: new Date().toISOString() });
+          } else {
+            await apiCall("earnings.withdrawal.pay", { withdrawalRequestId: id, paidFrom: source, method: method, paidAt: new Date().toISOString() });
+          }
+          renderSuccess("Pembayaran karyawan berhasil dicatat.");
+        } else if (action === "reject-withdrawal") {
+          const reason = window.prompt("Alasan penolakan penarikan:", "Tidak dapat dibayarkan saat ini");
+          if (!reason) return;
+          await apiCall("earnings.withdrawal.reject", { withdrawalRequestId: id, reason: reason });
+          renderSuccess("Permintaan penarikan ditolak.");
+        }
+        await renderAdminStaff(root);
+      } catch (error) { renderError(error.message); }
+    }));
   }
 
   function renderOrdersPlaceholder(root) {
