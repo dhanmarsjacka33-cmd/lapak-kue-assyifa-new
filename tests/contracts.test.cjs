@@ -155,6 +155,21 @@ test('Admin recovery UI is wired to the read-only paginated API', () => {
   assert.doesNotMatch(renderer, /operations\.(?:replay|rollback|resolve)\./);
 });
 
+test('GAS source package workflow validates and packages the complete Apps Script project', () => {
+  const workflow = fs.readFileSync(path.join(root, '.github/workflows/gas-package.yml'), 'utf8');
+  assert.ok(workflow.includes('node-version: 20'));
+  assert.ok(workflow.includes('run: npm run check'));
+  assert.ok(workflow.includes('zip -r'));
+  assert.ok(workflow.includes('gas'));
+  assert.ok(workflow.includes('contracts/db-schema-v1.json'));
+  assert.ok(workflow.includes('.claspignore'));
+  assert.ok(workflow.includes('.clasp.json.example'));
+  assert.ok(workflow.includes('package.json'));
+  assert.ok(workflow.includes('docs/gas-sync-package.md'));
+  assert.ok(workflow.includes('actions/upload-artifact@v4'));
+  assert.ok(!workflow.includes('clasp push --force'), 'deployment packaging must not force-delete unknown remote files');
+});
+
 test('GitHub Pages deploy workflow must pass foundation checks before publishing', () => {
   const workflow = fs.readFileSync(path.join(root, '.github/workflows/pages.yml'), 'utf8');
   assert.ok(workflow.includes('node-version: 20'));
