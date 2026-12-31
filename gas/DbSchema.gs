@@ -1,6 +1,6 @@
 // Generated from contracts/db-schema-v1.json. Do not edit columns manually.
 const DB_SCHEMA = {
-  "version": "1.2.1",
+  "version": "1.2.2",
   "source": "Blueprint_Database_Lapak_Kue_Pagi_v1.xlsx",
   "tables": [
     {
@@ -2381,6 +2381,18 @@ const DB_SCHEMA = {
           "type": "INTEGER",
           "required": false,
           "definition": "Jumlah aktual yang telah diterima untuk baris persiapan ini."
+        },
+        {
+          "name": "qty_damaged_before_acceptance",
+          "type": "INTEGER",
+          "required": false,
+          "definition": "Jumlah kumulatif rusak sebelum diterima."
+        },
+        {
+          "name": "qty_rejected",
+          "type": "INTEGER",
+          "required": false,
+          "definition": "Jumlah kumulatif ditolak sebelum diterima."
         }
       ]
     },
