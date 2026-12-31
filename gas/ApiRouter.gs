@@ -36,7 +36,20 @@ function routeRequest_(request) {
   if (action === "auth.me") return authMe_(context);
   if (action === "auth.changePassword") return authChangePassword_(context, request.payload || {}, request.requestId);
   if (action === "app.bootstrap") return appBootstrap_(context);
-  if (action === "outlets.list") return { outlets: authListOutlets_(context) };
+  if (action === "outlets.list") return { outlets: masterOutletsList_(context, request.payload || {}) };
+  if (action === "outlets.save") return masterOutletsSave_(context, request.payload || {}, request);
+  if (action === "employees.list") return { employees: masterEmployeesList_(context, request.payload || {}) };
+  if (action === "employees.save") return masterEmployeesSave_(context, request.payload || {}, request);
+  if (action === "employees.disable") return masterEmployeesDisable_(context, request.payload || {}, request);
+  if (action === "products.list") return { products: masterProductsList_(context, request.payload || {}) };
+  if (action === "products.save") return masterProductsSave_(context, request.payload || {}, request);
+  if (action === "products.archive") return masterProductsArchive_(context, request.payload || {}, request);
+  if (action === "suppliers.list") return { suppliers: masterSuppliersList_(context, request.payload || {}) };
+  if (action === "suppliers.save") return masterSuppliersSave_(context, request.payload || {}, request);
+  if (action === "suppliers.archive") return masterSuppliersArchive_(context, request.payload || {}, request);
+  if (action === "agreements.list") return { agreements: masterAgreementsList_(context, request.payload || {}) };
+  if (action === "agreements.save") return masterAgreementsSave_(context, request.payload || {}, request);
+  if (action === "agreements.deactivate") return masterAgreementsDeactivate_(context, request.payload || {}, request);
 
   throw appError_("FEATURE_NOT_READY", "Fitur ini belum diaktifkan. Fondasi autentikasi dan database sedang diuji terlebih dahulu.");
 }
