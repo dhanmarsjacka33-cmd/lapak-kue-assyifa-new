@@ -5,7 +5,7 @@ const IMPLEMENTED_ACTIONS = Object.freeze([
   "suppliers.list", "suppliers.save", "suppliers.archive",
   "agreements.list", "agreements.save", "agreements.deactivate",
   "attendance.clockIn", "attendance.clockOut", "attendance.mine",
-  "stock.receive", "stock.available", "stock.damage.record",
+  "stock.plan.get", "stock.plan.save", "stock.receive", "stock.available", "stock.damage.record",
   "sales.draft.get", "sales.draft.save",
   "dailyReport.stockDisposition.save", "dailyReport.submit", "dailyReport.review",
   "dailyReport.approve", "dailyReport.reject",
@@ -68,6 +68,8 @@ function routeRequest_(request) {
   if (action === "attendance.clockIn") return opAttendanceClockIn_(context, request.payload || {}, request);
   if (action === "attendance.clockOut") return opAttendanceClockOut_(context, request.payload || {}, request);
   if (action === "attendance.mine") return { attendances: opAttendanceMine_(context, request.payload || {}) };
+  if (action === "stock.plan.get") return opStockPlanGet_(context, request.payload || {});
+  if (action === "stock.plan.save") return opStockPlanSave_(context, request.payload || {}, request);
   if (action === "stock.receive") return opStockReceive_(context, request.payload || {}, request);
   if (action === "stock.available") return opStockAvailable_(context, request.payload || {});
   if (action === "stock.damage.record") return opStockDamage_(context, request.payload || {}, request);
