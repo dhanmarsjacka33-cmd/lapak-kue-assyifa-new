@@ -80,19 +80,43 @@ function authLogout_(context, requestId) {
 }
 
 function authChangePassword_(context, payload, requestId) {
-  if (!verifyPassword_(String(payload.currentPassword || ""), context.user.password_salt, context.user.password_hash)) {
+  const currentPassword = String(payload.currentPassword || "");
+  const originalHash = String(context.user.password_hash || "");
+  const originalSalt = String(context.user.password_salt || "");
+  if (!verifyPassword_(currentPassword, originalSalt, originalHash)) {
     throw appError_("UNAUTHENTICATED", "Password saat ini tidak sesuai.");
   }
   const updated = createPasswordHash_(String(payload.newPassword || ""));
-  dbUpdateByKey_("Users", "user_id", context.user.user_id, { password_salt: updated.salt, password_hash: updated.hash });
-  const now = serverTimeIso_();
-  dbReadObjects_("UserSessions").filter(function (row) { return String(row.user_id) === String(context.user.user_id) && !row.revoked_at; }).forEach(function (row) {
-    dbUpdateByKey_("UserSessions", "session_id", row.session_id, { revoked_at: now });
-  });
-  auditLog_(context.user.user_id, "auth.changePassword", "User", context.user.user_id, null, { passwordChanged: true }, requestId);
-  return { passwordChanged: true, mustLoginAgain: true };
-}
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(APP_CONFIG.LOCK_WAIT_MS)) throw appError_("LOCK_TIMEOUT", "Server sedang memproses perubahan akun. Silakan ulangi.", true);
+  try {
+    const latestUser = mdFind_("Users", "user_id", context.user.user_id);
+    if (!latestUser || !isTrue_(latestUser.is_active)) throw appError_("ACCOUNT_DISABLED", "Akun ini sudah dinonaktifkan.");
+    if (!constantTimeEqual_(String(latestUser.password_hash || ""), originalHash) ||
+        !constantTimeEqual_(String(latestUser.password_salt || ""), originalSalt)) {
+      throw appError_("PASSWORD_CHANGED", "Password akun sudah berubah pada sesi lain. Login kembali sebelum mencoba lagi.");
+    }
 
+    const now = serverTimeIso_();
+    // Revoke sessions first. If a later write fails, the account remains protected.
+    dbReadObjects_("UserSessions").filter(function (row) {
+      return String(row.user_id) === String(context.user.user_id) && !row.revoked_at;
+    }).forEach(function (row) {
+      dbUpdateByKey_("UserSessions", "session_id", row.session_id, { revoked_at: now });
+    });
+    dbUpdateByKey_("Users", "user_id", context.user.user_id, {
+      password_salt: updated.salt, password_hash: updated.hash
+    });
+    try {
+      auditLog_(context.user.user_id, "auth.changePassword", "User", context.user.user_id, null, { passwordChanged: true }, requestId);
+    } catch (auditError) {
+      console.error("Password-change audit write failed", auditError);
+    }
+    return { passwordChanged: true, mustLoginAgain: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
 function requireRole_(context, allowedRoles) {
   if (allowedRoles.indexOf(String(context.user.role)) < 0) throw appError_("FORBIDDEN", "Anda tidak memiliki izin untuk tindakan ini.");
 }
