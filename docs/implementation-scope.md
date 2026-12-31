@@ -32,3 +32,7 @@ Semua action lain dari katalog 46 action masih mengembalikan `FEATURE_NOT_READY`
 ## Catatan khusus
 
 PBKDF2 saat ini memakai 120.000 iterasi. Jalankan `benchmarkPasswordHashManually_()` pada deployment GAS yang akan dipakai; jika latensi berlebihan, jangan menurunkan parameter secara sembarang. Tinjau trade-off keamanan/performa dan ukur lagi.
+
+
+## Migrasi database
+Schema 1.2 menambahkan tabel StockPlans, StockPlanLines, CustomerOrderPayments, serta kolom tambahan pada Products, OutletDays, StockReceipts, dan CustomerOrders. Jalankan `dbMigrateSchemaManually_()` dari Apps Script setelah file terbaru disalin. Migrasi mempertahankan seluruh data dan hanya menambah sheet/kolom yang hilang. Jangan menjalankan pada spreadsheet lain selain database aplikasi.
