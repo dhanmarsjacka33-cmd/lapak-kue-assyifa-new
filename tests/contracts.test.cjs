@@ -35,9 +35,12 @@ test('all sheets have unique column names and known key tables', () => {
   }
 });
 
-test('API contract has 58 unique actions and reserved order phase stays separate', () => {
-  assert.equal(contract.actions.length, 59);
-  assert.equal(new Set(contract.actions.map((action) => action.action)).size, 59);
+test('API contract actions are unique and reserved order phase stays separate', () => {
+  assert.ok(contract.actions.length > 0);
+  assert.equal(new Set(contract.actions.map((action) => action.action)).size, contract.actions.length);
+  const apiActionsSource = fs.readFileSync(path.join(root, 'gas/ApiActions.gs'), 'utf8');
+  const apiRegistry = vm.runInNewContext(apiActionsSource + '\nAPI_ACTIONS', {});
+  assert.equal(Object.keys(apiRegistry).length, contract.actions.length);
   assert.ok(contract.reservedPhaseTwoActions.some((action) => action.action === 'orders.create'));
 });
 
