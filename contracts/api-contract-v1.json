@@ -75,11 +75,11 @@
       ],
       "mutating": true,
       "payload": {
-        "username": "string",
+        "loginIdentifier": "string",
         "password": "string",
         "deviceLabel": "optional string"
       },
-      "returns": "sessionToken, expiresAt, user summary, assigned outlets"
+      "returns": "sessionToken, expiresAt, and safe user summary; assigned outlets are returned by app.bootstrap"
     },
     {
       "action": "auth.logout",
