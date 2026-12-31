@@ -299,7 +299,8 @@
         "leftoverPolicy": "ADMIN_DECIDES|CARRY_ALLOWED|RETURN_TO_SUPPLIER|WRITE_OFF",
         "effectiveFrom": "YYYY-MM-DD",
         "effectiveTo": "optional YYYY-MM-DD",
-        "expectedVersion": "optional integer"
+        "expectedVersion": "optional integer",
+        "paymentResponsible": "OWNER|OUTLET; BUY_PUTUS is always OWNER"
       },
       "returns": "saved agreement"
     },
