@@ -42,7 +42,7 @@ Jangan mengisi `SPREADSHEET_ID` bila ingin fungsi setup membuat spreadsheet baru
 
 ## D. Buat database dan akun Admin awal
 
-Dari Apps Script Editor, jalankan `setupDatabaseManually_()` satu kali. Fungsi akan membuat spreadsheet `Lapak Kue Pagi - Database` bila `SPREADSHEET_ID` belum diisi, kemudian membuat 32 tab beserta header schema.
+Dari Apps Script Editor, jalankan `setupDatabaseManually_()` satu kali. Fungsi akan membuat spreadsheet `Lapak Kue Pagi - Database` bila `SPREADSHEET_ID` belum diisi, kemudian membuat 38 tab beserta header schema.
 
 Setelah database siap dan Script Properties akun awal terisi, jalankan `setupFirstAdminManually_()` satu kali. Password di-hash; properti `BOOTSTRAP_ADMIN_PASSWORD` dihapus setelah sukses. Jangan membagikan file Spreadsheet ke karyawan.
 
