@@ -399,7 +399,7 @@ function opLatestDispositionProposals_(outletDayId) {
     const row = latest[id];
     let details = { disposition: String(row.reason), quantityRemaining: null };
     try { details = JSON.parse(row.reason); } catch (error) {}
-    return { stockReceiptId: id, disposition: String(details.disposition || row.reason), quantityRemaining: details.quantityRemaining === undefined ? null : Number(details.quantityRemaining), proposedBy: String(row.created_by), createdAt: String(row.created_at) };
+    return { stockReceiptId: id, disposition: String(details.disposition || row.reason), quantityRemaining: details.quantityRemaining === undefined ? null : Number(details.quantityRemaining), quantityReturned: details.quantityReturned === undefined ? 0 : Number(details.quantityReturned), proposedBy: String(row.created_by), createdAt: String(row.created_at) };
   });
 }
 
