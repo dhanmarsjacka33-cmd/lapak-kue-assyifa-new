@@ -177,6 +177,42 @@ function createJournalHarness(initialRows) {
   return { context, rows, lockState };
 }
 
+test('first-admin bootstrap cannot create a second Admin under another login', () => {
+  const properties = new Map([
+    ['BOOTSTRAP_ADMIN_LOGIN', 'new-admin@example.test'],
+    ['BOOTSTRAP_ADMIN_NAME', 'New Admin'],
+    ['BOOTSTRAP_ADMIN_PASSWORD', 'Temporary-Password-123']
+  ]);
+  const existingUsers = [
+    { user_id: 'admin-existing', login_identifier: 'owner@example.test', role: 'ADMIN', is_active: true }
+  ];
+  let appended = 0;
+  const context = {
+    dbEnsureSchema_: () => ({ status: 'OK' }),
+    scriptProperties_: () => ({
+      getProperty: (key) => properties.has(key) ? properties.get(key) : null,
+      deleteProperty: (key) => properties.delete(key)
+    }),
+    normalizeLogin_: (value) => String(value || '').trim().toLowerCase(),
+    createPasswordHash_: () => ({ hash: 'hash', salt: 'salt' }),
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
+    dbFindOne_: (table, predicate) => table === 'Users' ? existingUsers.find(predicate) || null : null,
+    dbAppendObjects_: () => { appended += 1; },
+    dbNewId_: () => 'new-id',
+    serverTimeIso_: () => '2026-12-31T12:00:00+07:00',
+    auditLog_: () => {},
+    appError_: (code, message) => Object.assign(new Error(message), { appCode: code }),
+    Logger: { log() {} }
+  };
+  vm.runInNewContext(readSource('gas/Setup.gs'), context);
+  assert.throws(
+    () => context.setupFirstAdminManually_(),
+    (error) => error.appCode === 'SETUP_ALREADY_DONE'
+  );
+  assert.equal(appended, 0);
+  assert.equal(properties.has('BOOTSTRAP_ADMIN_PASSWORD'), true, 'do not consume bootstrap config if setup was rejected');
+});
+
 test('schema migration preflights every sheet before making any change', () => {
   const schema = { version: '1.2.5', tables: [
     { name: 'First', columns: [{ name: 'id' }, { name: 'new_field' }] },
