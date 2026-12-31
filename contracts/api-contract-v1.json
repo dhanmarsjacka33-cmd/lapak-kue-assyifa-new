@@ -355,6 +355,40 @@
       "returns": "own attendance history"
     },
     {
+      "action": "stock.plan.get",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": false,
+      "payload": {
+        "outletId": "UUID",
+        "businessDate": "YYYY-MM-DD"
+      },
+      "returns": "daily plan, active products and valid supplier agreements"
+    },
+    {
+      "action": "stock.plan.save",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": true,
+      "payload": {
+        "outletId": "UUID",
+        "businessDate": "YYYY-MM-DD",
+        "items": [
+          {
+            "productId": "UUID",
+            "agreementId": "UUID",
+            "quantityPlanned": "positive integer",
+            "notes": "optional string"
+          }
+        ]
+      },
+      "returns": "saved daily stock preparation plan"
+    },
+    {
       "action": "stock.receive",
       "roles": [
         "ADMIN",
