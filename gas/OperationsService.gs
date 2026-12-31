@@ -3,11 +3,16 @@
  * Every write is wrapped by the request journal. No FIFO allocation is performed.
  */
 
-function opReadCommitted_(tableName) {
+function opCommittedRequestMap_() {
   const committedIds = {};
   dbReadObjects_("RequestIdempotency").forEach(function (row) {
     if (row.status === "COMMITTED") committedIds[String(row.request_id)] = true;
   });
+  return committedIds;
+}
+
+function opReadCommitted_(tableName) {
+  const committedIds = opCommittedRequestMap_();
   return dbReadObjects_(tableName).filter(function (row) {
     return row.request_id && committedIds[String(row.request_id)];
   });
@@ -53,8 +58,7 @@ function opPositiveInteger_(value, label) {
 }
 
 function opStockBalance_(receiptId, includeRequestId) {
-  const committed = {};
-  dbReadObjects_("RequestIdempotency").forEach(function (row) { if (row.status === "COMMITTED") committed[String(row.request_id)] = true; });
+  const committed = opCommittedRequestMap_();
   return dbReadObjects_("StockMovements").filter(function (row) {
     return String(row.receipt_id) === String(receiptId) &&
       (committed[String(row.request_id)] || (includeRequestId && String(row.request_id) === String(includeRequestId)));
@@ -65,8 +69,16 @@ function opStockForOutlet_(outletId, includeRequestId) {
   const products = dbReadObjects_("Products");
   const suppliers = dbReadObjects_("Suppliers");
   const receipts = dbReadObjects_("StockReceipts").filter(function (row) { return String(row.outlet_id) === String(outletId); });
+  const committed = opCommittedRequestMap_();
+  const balances = {};
+  dbReadObjects_("StockMovements").forEach(function (movement) {
+    if (committed[String(movement.request_id)] || (includeRequestId && String(movement.request_id) === String(includeRequestId))) {
+      const id = String(movement.receipt_id);
+      balances[id] = (balances[id] || 0) + Number(movement.qty_delta || 0);
+    }
+  });
   return receipts.map(function (receipt) {
-    const balance = opStockBalance_(receipt.receipt_id, includeRequestId);
+    const balance = Number(balances[String(receipt.receipt_id)] || 0);
     if (balance <= 0) return null;
     const product = products.filter(function (row) { return String(row.product_id) === String(receipt.product_id); })[0];
     const supplier = suppliers.filter(function (row) { return String(row.supplier_id) === String(receipt.supplier_id); })[0];
@@ -301,6 +313,8 @@ function opSalesDraftSave_(context, payload, request) {
     const qris = mdMoney_(payments.QRIS_TF === undefined ? 0 : payments.QRIS_TF, "Pembayaran QRIS/transfer", true);
     const usedProducts = {};
     const usedReceipts = {};
+    const stockBalances = {};
+    opStockForOutlet_(outletId).forEach(function (item) { stockBalances[item.stockReceiptId] = item.quantityAvailable; });
     let gross = 0;
     let totalQty = 0;
     const preparedLines = [];
@@ -323,7 +337,7 @@ function opSalesDraftSave_(context, payload, request) {
         const receipt = mdFind_("StockReceipts", "receipt_id", receiptId);
         if (!receipt || String(receipt.outlet_id) !== outletId || String(receipt.product_id) !== productId) throw appError_("VALIDATION_ERROR", "Sumber stok tidak cocok dengan produk atau lapak.");
         usedReceipts[receiptId] = (usedReceipts[receiptId] || 0) + qty;
-        if (usedReceipts[receiptId] > opStockBalance_(receiptId)) throw appError_("INSUFFICIENT_STOCK", "Alokasi melebihi stok yang tersedia dari salah satu supplier.");
+        if (usedReceipts[receiptId] > Number(stockBalances[receiptId] || 0)) throw appError_("INSUFFICIENT_STOCK", "Alokasi melebihi stok yang tersedia dari salah satu supplier.");
         allocTotal += qty;
         lineAllocs.push({ receipt: receipt, quantity: qty });
       });
