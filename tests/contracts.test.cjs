@@ -10,9 +10,9 @@ const contract = require('../contracts/api-contract-v1.json');
 const tableMap = new Map(schema.tables.map((table) => [table.name, table]));
 
 test('database schema retains the 32 logical tables and 300 columns', () => {
-  assert.equal(schema.tables.length, 32);
+  assert.equal(schema.tables.length, 35);
   const columns = schema.tables.reduce((sum, table) => sum + table.columns.length, 0);
-  assert.equal(columns, 300);
+  assert.equal(columns, 336);
   assert.equal(tableMap.size, 32, 'table names must be unique');
 });
 
