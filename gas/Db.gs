@@ -1,4 +1,5 @@
 var DB_RUNTIME_CACHE_ = { spreadsheet: null, tables: {} };
+var CURRENT_OPERATION_WRITE_TRACKER_ = null;
 
 function dbSpreadsheet_() {
   if (DB_RUNTIME_CACHE_.spreadsheet) return DB_RUNTIME_CACHE_.spreadsheet;
@@ -58,6 +59,7 @@ function dbAppendObjects_(tableName, records) {
     });
   });
   sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, headers.length).setValues(rows);
+  if (CURRENT_OPERATION_WRITE_TRACKER_) CURRENT_OPERATION_WRITE_TRACKER_.writeStarted = true;
   if (Object.prototype.hasOwnProperty.call(DB_RUNTIME_CACHE_.tables, tableName)) {
     records.forEach(function (record) {
       const normalized = {};
@@ -83,6 +85,7 @@ function dbUpdateByKey_(tableName, keyColumn, keyValue, patch) {
         if (col >= 0) values[i][col] = patch[key] === undefined || patch[key] === null ? "" : patch[key];
       });
       sheet.getRange(i + 2, 1, 1, headers.length).setValues([values[i]]);
+      if (CURRENT_OPERATION_WRITE_TRACKER_) CURRENT_OPERATION_WRITE_TRACKER_.writeStarted = true;
       if (Object.prototype.hasOwnProperty.call(DB_RUNTIME_CACHE_.tables, tableName)) {
         const cached = DB_RUNTIME_CACHE_.tables[tableName].filter(function (row) { return String(row[keyColumn]) === String(keyValue); })[0];
         if (cached) Object.keys(patch).forEach(function (key) { cached[key] = patch[key] === undefined || patch[key] === null ? "" : patch[key]; });
