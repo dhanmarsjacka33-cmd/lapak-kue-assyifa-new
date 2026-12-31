@@ -377,6 +377,95 @@ test('Admin recovery endpoint lists uncertain records read-only and denies emplo
   assert.throws(() => context.operationRecoveryList_(context, { limit: 0 }), (error) => error.appCode === 'VALIDATION_ERROR');
 });
 
+
+test('PBKDF2 implementation matches the standard HMAC-SHA256 vector', () => {
+  const toBuffer = (bytes) => Buffer.from(bytes.map((value) => (value + 256) % 256));
+  const signed = (bytes) => Array.from(bytes, (value) => value > 127 ? value - 256 : value);
+  const context = {
+    Utilities: {
+      newBlob: (value) => ({ getBytes: () => signed(Buffer.from(String(value), 'utf8')) }),
+      computeHmacSha256Signature: (value, key) => signed(
+        crypto.createHmac('sha256', toBuffer(key)).update(toBuffer(value)).digest()
+      )
+    }
+  };
+  vm.runInNewContext(readSource('gas/Security.gs'), context);
+
+  const saltHex = '00112233445566778899aabbccddeeff';
+  const salt = Buffer.from(saltHex, 'hex');
+  const password = 'Assyifa-Password-123';
+  [1, 2, 7, 64].forEach((iterations) => {
+    const expected = crypto.pbkdf2Sync(password, salt, iterations, 32, 'sha256').toString('hex');
+    assert.equal(context.pbkdf2Sha256_(password, saltHex, iterations), expected);
+  });
+
+  const iterations = 10000;
+  const expected = crypto.pbkdf2Sync(password, salt, iterations, 32, 'sha256').toString('hex');
+  const stored = 'pbkdf2-sha256
+  const source = readSource('gas/Config.gs');
+  function loadOrigins(raw) {
+    const context = {
+      PropertiesService: { getScriptProperties: () => ({ getProperty: () => raw }) },
+      appError_: (code, message) => Object.assign(new Error(message), { appCode: code })
+    };
+    vm.runInNewContext(source, context);
+    return JSON.parse(JSON.stringify(context.appOrigins_()));
+  }
+  assert.throws(() => loadOrigins(''), (error) => error.appCode === 'CONFIG_ERROR');
+  assert.throws(() => loadOrigins('http://example.com'), (error) => error.appCode === 'CONFIG_ERROR');
+  assert.throws(() => loadOrigins('*'), (error) => error.appCode === 'CONFIG_ERROR');
+  assert.deepEqual(loadOrigins('https://example.github.io https://example.github.io'), ['https://example.github.io']);
+});
+ + iterations + '
+  const source = readSource('gas/Config.gs');
+  function loadOrigins(raw) {
+    const context = {
+      PropertiesService: { getScriptProperties: () => ({ getProperty: () => raw }) },
+      appError_: (code, message) => Object.assign(new Error(message), { appCode: code })
+    };
+    vm.runInNewContext(source, context);
+    return JSON.parse(JSON.stringify(context.appOrigins_()));
+  }
+  assert.throws(() => loadOrigins(''), (error) => error.appCode === 'CONFIG_ERROR');
+  assert.throws(() => loadOrigins('http://example.com'), (error) => error.appCode === 'CONFIG_ERROR');
+  assert.throws(() => loadOrigins('*'), (error) => error.appCode === 'CONFIG_ERROR');
+  assert.deepEqual(loadOrigins('https://example.github.io https://example.github.io'), ['https://example.github.io']);
+});
+ + expected;
+  assert.equal(context.verifyPassword_(password, saltHex, stored), true);
+  assert.equal(context.verifyPassword_('wrong-password', saltHex, stored), false);
+  assert.equal(context.verifyPassword_(password, saltHex, 'pbkdf2-sha256$999999
+  const source = readSource('gas/Config.gs');
+  function loadOrigins(raw) {
+    const context = {
+      PropertiesService: { getScriptProperties: () => ({ getProperty: () => raw }) },
+      appError_: (code, message) => Object.assign(new Error(message), { appCode: code })
+    };
+    vm.runInNewContext(source, context);
+    return JSON.parse(JSON.stringify(context.appOrigins_()));
+  }
+  assert.throws(() => loadOrigins(''), (error) => error.appCode === 'CONFIG_ERROR');
+  assert.throws(() => loadOrigins('http://example.com'), (error) => error.appCode === 'CONFIG_ERROR');
+  assert.throws(() => loadOrigins('*'), (error) => error.appCode === 'CONFIG_ERROR');
+  assert.deepEqual(loadOrigins('https://example.github.io https://example.github.io'), ['https://example.github.io']);
+});
+ + expected), false);
+});
+
+test('API envelope validation rejects malformed IDs, unknown actions, oversized requests and invalid payloads', () => {
+  const context = {
+    APP_CONFIG: { PROTOCOL_VERSION: 1, MAX_REQUEST_CHARS: 180 },
+    appError_: (code, message) => Object.assign(new Error(message), { appCode: code })
+  };
+  vm.runInNewContext(readSource('gas/ApiActions.gs') + '\n' + readSource('gas/ApiRouter.gs'), context);
+  const valid = { protocolVersion: 1, requestId: 'request-0001', action: 'auth.login', payload: { loginIdentifier: 'admin', password: 'example' } };
+  assert.doesNotThrow(() => context.validateRequest_(valid));
+  assert.throws(() => context.validateRequest_(Object.assign({}, valid, { requestId: 'short' })), (error) => error.appCode === 'INVALID_REQUEST');
+  assert.throws(() => context.validateRequest_(Object.assign({}, valid, { action: 'unknown.action' })), (error) => error.appCode === 'INVALID_REQUEST');
+  assert.throws(() => context.validateRequest_(Object.assign({}, valid, { payload: [] })), (error) => error.appCode === 'INVALID_REQUEST');
+  assert.throws(() => context.validateRequest_(Object.assign({}, valid, { payload: { detail: 'x'.repeat(300) } })), (error) => error.appCode === 'INVALID_REQUEST');
+});
+
 test('origin allowlist refuses an empty or insecure configuration', () => {
   const source = readSource('gas/Config.gs');
   function loadOrigins(raw) {
