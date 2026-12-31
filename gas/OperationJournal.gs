@@ -21,6 +21,7 @@ function runIdempotentWrite_(request, user, writer) {
       }
       if (journalRecord.status === "COMMITTED") return JSON.parse(journalRecord.result_json || "{}");
       if (journalRecord.status === "PREPARED") throw appError_("REQUEST_IN_PROGRESS", "Transaksi masih diproses. Periksa kembali sebelum mengirim ulang.", true);
+      if (journalRecord.status === "FAILED_VALIDATION") throw appError_("REQUEST_REJECTED", "Permintaan sebelumnya ditolak sebelum data ditulis. Perbaiki formulir dan kirim sebagai transaksi baru.");
       throw appError_("RECOVERY_REQUIRED", "Transaksi sebelumnya memerlukan pemeriksaan Admin.");
     }
 
@@ -30,6 +31,8 @@ function runIdempotentWrite_(request, user, writer) {
       created_at: serverTimeIso_(), completed_at: ""
     }]);
 
+    const tracker = { requestId: requestId, writeStarted: false };
+    CURRENT_OPERATION_WRITE_TRACKER_ = tracker;
     try {
       const result = writer(requestId) || {};
       dbUpdateByKey_("RequestIdempotency", "request_id", requestId, {
@@ -37,8 +40,11 @@ function runIdempotentWrite_(request, user, writer) {
       });
       return result;
     } catch (error) {
-      dbUpdateByKey_("RequestIdempotency", "request_id", requestId, { status: "FAILED_RECOVERY", completed_at: serverTimeIso_() });
+      const status = tracker.writeStarted ? "FAILED_RECOVERY" : "FAILED_VALIDATION";
+      dbUpdateByKey_("RequestIdempotency", "request_id", requestId, { status: status, completed_at: serverTimeIso_() });
       throw error;
+    } finally {
+      CURRENT_OPERATION_WRITE_TRACKER_ = null;
     }
   } finally {
     lock.releaseLock();
