@@ -58,7 +58,7 @@ function financeExpensesCreate_(context, payload, request) {
     const categoryId = mdText_(payload.categoryId, "Kategori pengeluaran", 80, true);
     const description = mdText_(payload.note, "Keterangan pengeluaran", 500, true);
     const paidFrom = String(payload.paidFrom || "").toUpperCase();
-    if (["OUTLET_WALLET", "CENTRAL_CASH"].indexOf(paidFrom) < 0) throw appError_("VALIDATION_ERROR", "Sumber pembayaran pengeluaran tidak valid.");
+    if (["OUTLET_WALLET", "CENTRAL_CASH", "BANK"].indexOf(paidFrom) < 0) throw appError_("VALIDATION_ERROR", "Sumber pembayaran pengeluaran tidak valid.");
     if (String(context.user.role) === "EMPLOYEE" && paidFrom !== "OUTLET_WALLET") throw appError_("FORBIDDEN", "Karyawan hanya dapat mencatat pengeluaran dari dompet fisik lapak.");
     const day = opEnsureOutletDay_(context, outletId, date);
     const category = mdFind_("ExpenseCategories", "expense_category_id", categoryId);
@@ -71,7 +71,7 @@ function financeExpensesCreate_(context, payload, request) {
     const balance = opAccountBalance_(account.money_account_id);
     if (balance < amount) throw appError_("BALANCE_EXCEEDED", "Saldo akun tidak mencukupi untuk pengeluaran ini.");
     const expenseId = dbNewId_();
-    const moneyId = opAppendMoney_(account.money_account_id, day.outlet_day_id, "EXPENSE_PAYMENT", "OUT", amount, "CASH", "EXPENSE", expenseId, context.user.user_id, requestId);
+    const moneyId = opAppendMoney_(account.money_account_id, day.outlet_day_id, "EXPENSE_PAYMENT", "OUT", amount, paidFrom === "BANK" ? "TRANSFER" : "CASH", "EXPENSE", expenseId, context.user.user_id, requestId);
     dbAppendObjects_("Expenses", [{
       expense_id: expenseId, outlet_day_id: day.outlet_day_id,
       expense_category_id: categoryId, description: description,
