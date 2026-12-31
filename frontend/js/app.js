@@ -123,7 +123,11 @@
         error.fieldErrors = response.error && response.error.fieldErrors || {};
         throw error;
       }
-      state.pendingOperation = null;
+      if (state.pendingOperation &&
+          state.pendingOperation.action === action &&
+          state.pendingOperation.requestId === requestId) {
+        state.pendingOperation = null;
+      }
       return response.data || {};
     } catch (error) {
       if (error.uncertain) {
@@ -439,6 +443,9 @@
     if (status.status === "PREPARED") {
       return { committed: false, pending: true };
     }
+    if (status.status === "FAILED_VALIDATION") {
+      return { committed: false, validationFailed: true };
+    }
     return { committed: false, needsAdminReview: true, status: status.status };
   }
 
@@ -461,6 +468,11 @@
     }
     if (status && status.pending) {
       renderError("Server masih mencatat transaksi ini. Jangan kirim ulang; periksa status kembali beberapa saat lagi.");
+      return;
+    }
+    if (status && status.validationFailed) {
+      state.pendingOperation = null;
+      renderError("Server memastikan transaksi belum tersimpan karena validasi. Perbaiki isian, lalu kirim ulang dari formulir.");
       return;
     }
     renderError("Transaksi memerlukan pemeriksaan Admin. Jangan ulangi dengan ID baru sebelum data diperiksa.");
