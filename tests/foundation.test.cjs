@@ -300,6 +300,39 @@ test('health check is read-only and does not invoke schema migration', () => {
   assert.ok(!block.includes('dbMigrateSchemaManually_()'));
 });
 
+test('required database updates fail the transaction instead of silently succeeding', () => {
+  const sheet = {
+    getLastRow: () => 1,
+    getRange: () => ({ getValues: () => [] })
+  };
+  const context = {
+    DB_SCHEMA: { tables: [{ name: 'Employees', columns: [{ name: 'employee_id' }] }] },
+    DB_RUNTIME_CACHE_: { spreadsheet: null, tables: {} },
+    getProperty_: () => 'spreadsheet-id',
+    SpreadsheetApp: { openById: () => ({ getSheetByName: () => sheet }) },
+    appError_: (code, message) => Object.assign(new Error(message), { appCode: code })
+  };
+  vm.runInNewContext(readSource('gas/Db.gs'), context);
+  assert.throws(
+    () => context.dbUpdateRequired_('Employees', 'employee_id', 'employee-missing', { employment_status: 'INACTIVE' }),
+    (error) => error.appCode === 'DATABASE_UPDATE_TARGET_MISSING'
+  );
+});
+
+test('domain services never ignore a missing update target', () => {
+  for (const file of [
+    'gas/OperationsService.gs',
+    'gas/MasterDataService.gs',
+    'gas/FinanceService.gs',
+    'gas/PayrollService.gs',
+    'gas/PayrollRequestsService.gs'
+  ]) {
+    const source = readSource(file);
+    assert.ok(source.includes('dbUpdateRequired_('), file + ' must use required updates');
+    assert.ok(!source.includes('dbUpdateByKey_('), file + ' must not ignore a missing update target');
+  }
+});
+
 test('a request waiting for the write lock is rejected after its session is revoked', () => {
   const harness = createJournalHarness();
   harness.rows.UserSessions = [{
