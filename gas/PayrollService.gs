@@ -26,9 +26,9 @@ function payrollPayoutSource_(context, outletId, paidFrom, amount, businessDate)
   const day = opEnsureOutletDay_(context, outletId, businessDate);
   let account;
   if (paidFrom === "OUTLET_WALLET") account = mdFind_("MoneyAccounts", "money_account_id", outlet.wallet_account_id);
-  else if (paidFrom === "CENTRAL_CASH") {
-    if (String(context.user.role) !== "ADMIN") throw appError_("FORBIDDEN", "Pencairan dari kas pusat hanya dapat dilakukan Admin.");
-    account = opEnsureMoneyAccount_("CENTRAL_CASH", "");
+  else if (paidFrom === "CENTRAL_CASH" || paidFrom === "BANK") {
+    if (String(context.user.role) !== "ADMIN") throw appError_("FORBIDDEN", "Pencairan dari kas pusat atau bank hanya dapat dilakukan Admin.");
+    account = opEnsureMoneyAccount_(paidFrom, "");
   } else throw appError_("VALIDATION_ERROR", "Sumber pencairan tidak valid.");
   if (!account) throw appError_("DATABASE_NOT_CONFIGURED", "Akun uang pencairan tidak ditemukan.");
   if (opAccountBalance_(account.money_account_id) < amount) throw appError_("BALANCE_EXCEEDED", "Saldo sumber pencairan tidak mencukupi.");
