@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#6b3f2a">
-  <meta name="description" content="Aplikasi manajemen operasional lapak kue pagi.">
+  <meta name="description" content="Aplikasi manajemen operasional Lapak Kue Assyifa.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src https://script.google.com https://script.googleusercontent.com https://*.googleusercontent.com; object-src 'none'; base-uri 'self'; form-action 'self'">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
@@ -30,10 +30,7 @@
 
     <section class="panel connection-panel" id="connectionPanel">
       <div class="panel-heading">
-        <div>
-          <p class="eyebrow">KONEKSI APLIKASI</p>
-          <h2>Hubungkan ke server</h2>
-        </div>
+        <div><p class="eyebrow">KONEKSI APLIKASI</p><h2>Hubungkan ke server</h2></div>
         <span class="status-dot" id="connectionDot"></span>
       </div>
       <p class="muted" id="connectionMessage">Aplikasi perlu terhubung ke server sebelum digunakan.</p>
@@ -42,10 +39,7 @@
 
     <section class="panel login-panel hidden" id="loginPanel">
       <div class="panel-heading">
-        <div>
-          <p class="eyebrow">AKSES AKUN</p>
-          <h2>Masuk ke aplikasi</h2>
-        </div>
+        <div><p class="eyebrow">AKSES AKUN</p><h2>Masuk ke aplikasi</h2></div>
       </div>
       <form id="loginForm" autocomplete="on">
         <label for="loginIdentifier">Email atau username</label>
@@ -67,23 +61,55 @@
         </div>
         <button class="button button-quiet" id="logoutButton" type="button">Keluar</button>
       </div>
-      <div class="panel">
-        <div class="panel-heading">
-          <div><p class="eyebrow">AKSES LAPAK</p><h3>Lapak yang dapat diakses</h3></div>
-        </div>
+
+      <section class="panel access-panel">
+        <div class="panel-heading"><div><p class="eyebrow">AKSES LAPAK</p><h3>Lapak yang dapat diakses</h3></div></div>
         <div id="outletList" class="outlet-list"><p class="muted">Memuat daftar lapak…</p></div>
-      </div>
-      <div class="panel next-panel">
-        <p class="eyebrow">TAHAP PEMBANGUNAN</p>
-        <h3>Fondasi aplikasi sudah terhubung</h3>
-        <p class="muted">Login, sesi, pembatasan akses, dan database dasar disiapkan lebih dahulu. Modul stok, penjualan, rekap, supplier, kas, dan pendapatan karyawan akan dibangun bertahap setelah pengujian fondasi lulus.</p>
-        <div class="progress-track"><span></span></div>
-        <p class="tiny-note">Versi 0.1.0 — Foundation</p>
-      </div>
+      </section>
+
+      <section id="adminWorkspace" class="panel workspace hidden">
+        <div class="workspace-heading">
+          <div><p class="eyebrow">PENGELOLAAN USAHA</p><h3>Master Data</h3><p class="muted">Siapkan data dasar sebelum aktivitas operasional dicatat.</p></div>
+        </div>
+        <nav class="master-tabs" aria-label="Menu master data">
+          <button class="tab-button active" type="button" data-view="outlets">Lapak</button>
+          <button class="tab-button" type="button" data-view="employees">Karyawan</button>
+          <button class="tab-button" type="button" data-view="products">Produk</button>
+          <button class="tab-button" type="button" data-view="suppliers">Supplier</button>
+          <button class="tab-button" type="button" data-view="agreements">Kesepakatan</button>
+        </nav>
+        <div class="view-heading">
+          <div><h3 id="viewTitle">Daftar Lapak</h3><p class="muted" id="viewDescription">Atur lapak dan dompet kas fisik masing-masing.</p></div>
+          <button class="button button-primary" id="addEntityButton" type="button">+ Tambah Lapak</button>
+        </div>
+        <p class="form-error" id="workspaceError" role="alert"></p>
+        <div id="entityRows" class="entity-rows"><p class="muted">Memuat data…</p></div>
+
+        <section id="editorPanel" class="editor-panel hidden">
+          <div class="panel-heading">
+            <div><p class="eyebrow">FORMULIR MASTER DATA</p><h3 id="editorTitle">Tambah data</h3></div>
+            <button class="button button-quiet" id="closeEditorButton" type="button">Tutup</button>
+          </div>
+          <form id="editorForm">
+            <div id="editorFields" class="editor-fields"></div>
+            <p class="form-error" id="editorError" role="alert"></p>
+            <div class="editor-actions">
+              <button class="button button-quiet" id="cancelEditorButton" type="button">Batal</button>
+              <button class="button button-primary" id="saveEntityButton" type="submit">Simpan</button>
+            </div>
+          </form>
+        </section>
+      </section>
+
+      <section id="employeeWorkspace" class="panel workspace hidden">
+        <p class="eyebrow">MENU KARYAWAN</p>
+        <h3>Ruang kerja karyawan</h3>
+        <p class="muted">Menu absensi, stok, penjualan, kasbon, laporan harian, dan saldo penghasilan akan muncul setelah modul operasional diselesaikan.</p>
+      </section>
     </section>
 
     <footer class="footer">
-      <span>Lapak Kue Assyifa</span><span>•</span><span>Foundation v0.1.0</span>
+      <span>Lapak Kue Assyifa</span><span>•</span><span>Foundation v0.2.0</span>
     </footer>
   </main>
 
