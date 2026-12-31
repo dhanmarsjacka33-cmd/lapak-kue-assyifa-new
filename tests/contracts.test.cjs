@@ -219,7 +219,8 @@ test('service worker caches only explicit PWA shell assets and preserves unrelat
       keys: () => Promise.resolve([
         'lapak-kue-assyifa-shell-v0.4.0',
         'another-app-shell-v2',
-        'lapak-kue-assyifa-shell-v0.5.1'
+        'lapak-kue-assyifa-shell-v0.5.1',
+        'lapak-kue-assyifa-shell-v0.5.2'
       ]),
       delete: (key) => { deletedCaches.push(key); return Promise.resolve(true); }
     },
@@ -243,7 +244,10 @@ test('service worker caches only explicit PWA shell assets and preserves unrelat
   let activation;
   listeners.activate({ waitUntil(promise) { activation = promise; } });
   await activation;
-  assert.deepEqual(deletedCaches, ['lapak-kue-assyifa-shell-v0.4.0']);
+  assert.deepEqual(deletedCaches, [
+    'lapak-kue-assyifa-shell-v0.4.0',
+    'lapak-kue-assyifa-shell-v0.5.1'
+  ]);
 });
 
 test('bridge supports nested HtmlService frames with exact-origin messaging', () => {
