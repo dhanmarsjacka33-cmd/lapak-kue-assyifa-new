@@ -55,7 +55,8 @@ test('GAS schema and API router are generated/present and schema matches JSON co
 
 test('frontend never hardcodes a database ID or secrets', () => {
   const frontend = fs.readFileSync(path.join(root, 'frontend/js/config.js'), 'utf8');
-  assert.ok(frontend.includes('PASTE_GAS_WEB_APP_EXEC_URL_HERE'));
+  assert.match(frontend, /GAS_WEB_APP_URL:\s*"https:\\/\\/script\\.google\\.com\\/macros\\/s\\/.+\\/exec"/);
+  assert.match(frontend, /REQUEST_TIMEOUT_MS:\s*90000/);
   assert.ok(!frontend.includes('SPREADSHEET_ID'));
   assert.ok(!frontend.toLowerCase().includes('password_hash'));
 });
