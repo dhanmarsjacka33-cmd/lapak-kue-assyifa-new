@@ -198,7 +198,14 @@ function opStockReceive_(context, payload, request) {
     const date = mdDate_(payload.businessDate, "Tanggal operasional", mdToday_());
     const productId = mdText_(payload.productId, "Produk", 80, true);
     const agreementId = mdText_(payload.agreementId, "Kesepakatan supplier", 80, true);
-    const quantity = opPositiveInteger_(payload.quantity, "Jumlah kue");
+    const quantity = opPositiveInteger_(payload.quantity, "Jumlah diterima");
+    const planned = payload.plannedQuantity === undefined || payload.plannedQuantity === "" ? quantity : opPositiveInteger_(payload.plannedQuantity, "Jumlah rencana");
+    const damagedBefore = mdMoney_(payload.damagedBeforeAcceptance === undefined ? 0 : payload.damagedBeforeAcceptance, "Jumlah rusak sebelum diterima", true);
+    const rejected = mdMoney_(payload.rejectedQuantity === undefined ? 0 : payload.rejectedQuantity, "Jumlah ditolak", true);
+    if (quantity + damagedBefore + rejected > planned) throw appError_("VALIDATION_ERROR", "Jumlah diterima + rusak + ditolak tidak boleh melebihi jumlah rencana.");
+    if (planned !== quantity + damagedBefore + rejected && !mdText_(payload.discrepancyReason, "Alasan selisih penerimaan", 500, true)) {
+      throw appError_("VALIDATION_ERROR", "Alasan selisih jumlah rencana dan penerimaan wajib diisi.");
+    }
     const day = opEnsureOutletDay_(context, outletId, date);
     const product = mdFind_("Products", "product_id", productId);
     if (!product || !isTrue_(product.is_active)) throw appError_("VALIDATION_ERROR", "Produk tidak aktif atau tidak ditemukan.");
@@ -210,6 +217,7 @@ function opStockReceive_(context, payload, request) {
     const supplier = terms.supplier_id ? mdFind_("Suppliers", "supplier_id", terms.supplier_id) : null;
     const cost = terms.procurement_type === "BUY_PUTUS" ?
       (payload.unitCost === undefined || payload.unitCost === "" ? Number(terms.capital_unit_cost || 0) : mdMoney_(payload.unitCost, "Modal per unit", true)) : "";
+    if (terms.procurement_type === "BUY_PUTUS" && (!Number.isSafeInteger(Number(cost)) || Number(cost) <= 0)) throw appError_("VALIDATION_ERROR", "Modal Beli Putus harus lebih dari nol.");
     const receiptId = dbNewId_();
     dbAppendObjects_("StockReceipts", [{
       receipt_id: receiptId, outlet_day_id: day.outlet_day_id, outlet_id: outletId,
@@ -219,19 +227,29 @@ function opStockReceive_(context, payload, request) {
       supplier_entitlement_snapshot: terms.procurement_type === "TITIP_JUAL" ? Number(terms.supplier_entitlement_per_unit || 0) : "",
       leftover_policy_snapshot: terms.leftover_policy, qty_received: quantity,
       received_by: context.user.user_id, received_at: serverTimeIso_(),
-      notes: mdText_(payload.note, "Catatan", 500, false), request_id: requestId
+      notes: mdText_(payload.note, "Catatan", 500, false), request_id: requestId,
+      qty_planned: planned, qty_damaged_before_acceptance: damagedBefore,
+      qty_rejected: rejected, discrepancy_reason: mdText_(payload.discrepancyReason, "Alasan selisih penerimaan", 500, false)
     }]);
     dbAppendObjects_("StockMovements", [{
       stock_movement_id: dbNewId_(), receipt_id: receiptId, outlet_day_id: day.outlet_day_id,
       movement_type: "RECEIPT", qty_delta: quantity, reference_type: "STOCK_RECEIPT",
-      reference_id: receiptId, reason: "Penerimaan stok", created_by: context.user.user_id,
+      reference_id: receiptId, reason: "Penerimaan aktual", created_by: context.user.user_id,
       created_at: serverTimeIso_(), request_id: requestId, damage_stage: "", responsible_party: ""
     }]);
-    auditLog_(context.user.user_id, "stock.receive", "StockReceipts", receiptId, null, { productId: productId, supplierId: supplier ? supplier.supplier_id : "", quantity: quantity }, requestId);
-    return { stockReceiptId: receiptId, outletDayId: day.outlet_day_id, productName: product.product_name, supplierName: supplier ? supplier.supplier_name : "Tanpa supplier eksternal", quantityReceived: quantity, quantityAvailable: quantity, procurementType: terms.procurement_type };
+    auditLog_(context.user.user_id, "stock.receive", "StockReceipts", receiptId, null, {
+      productId: productId, supplierId: supplier ? supplier.supplier_id : "",
+      planned: planned, received: quantity, damagedBeforeAcceptance: damagedBefore, rejected: rejected
+    }, requestId);
+    return {
+      stockReceiptId: receiptId, outletDayId: day.outlet_day_id, productName: product.product_name,
+      supplierName: supplier ? supplier.supplier_name : "Tanpa supplier eksternal",
+      quantityPlanned: planned, quantityReceived: quantity, quantityAvailable: quantity,
+      quantityDamagedBeforeAcceptance: damagedBefore, quantityRejected: rejected,
+      procurementType: terms.procurement_type
+    };
   });
 }
-
 function opStockAvailable_(context, payload) {
   const outletId = mdText_(payload.outletId, "Lapak", 80, true);
   const date = mdDate_(payload.businessDate, "Tanggal", mdToday_());
@@ -245,17 +263,17 @@ function opStockDamage_(context, payload, request) {
   return runIdempotentWrite_(request, context.user, function (requestId) {
     const outletId = mdText_(payload.outletId, "Lapak", 80, true);
     const receiptId = mdText_(payload.stockReceiptId, "Sumber stok", 80, true);
+    const date = mdDate_(payload.businessDate, "Tanggal kerusakan", mdToday_());
     const quantity = opPositiveInteger_(payload.quantity, "Jumlah rusak");
-    const stage = String(payload.damageStage || "").toUpperCase();
-    if (["AT_OUTLET", "BEFORE_OUTLET"].indexOf(stage) < 0) throw appError_("VALIDATION_ERROR", "Tahap kerusakan tidak valid.");
+    const stage = String(payload.damageStage || "AT_OUTLET").toUpperCase();
+    if (stage !== "AT_OUTLET") throw appError_("VALIDATION_ERROR", "Kerusakan sebelum diterima harus dicatat pada form selisih penerimaan.");
     const reason = mdText_(payload.note, "Alasan kerusakan", 500, true);
     const receipt = mdFind_("StockReceipts", "receipt_id", receiptId);
     if (!receipt || String(receipt.outlet_id) !== outletId) throw appError_("NOT_FOUND", "Sumber stok tidak ditemukan pada lapak ini.");
-    const day = opEnsureOutletDay_(context, outletId, mdToday_());
+    const day = opEnsureOutletDay_(context, outletId, date);
     const balance = opStockBalance_(receiptId);
     if (quantity > balance) throw appError_("INSUFFICIENT_STOCK", "Jumlah rusak melebihi stok yang tersedia.");
-    const responsible = receipt.procurement_type_snapshot === "BUY_PUTUS" ? "BUSINESS" :
-      (stage === "AT_OUTLET" ? "OUTLET" : "SUPPLIER");
+    const responsible = receipt.procurement_type_snapshot === "BUY_PUTUS" ? "BUSINESS" : "OUTLET";
     dbAppendObjects_("StockMovements", [{
       stock_movement_id: dbNewId_(), receipt_id: receiptId, outlet_day_id: day.outlet_day_id,
       movement_type: "DAMAGED", qty_delta: -quantity, reference_type: "DAMAGE_REPORT",
@@ -267,7 +285,6 @@ function opStockDamage_(context, payload, request) {
     return { stockReceiptId: receiptId, quantityDamaged: quantity, quantityAvailable: balance - quantity, responsibleParty: responsible };
   });
 }
-
 function opSalesDraftGet_(context, payload) {
   const outletId = mdText_(payload.outletId, "Lapak", 80, true);
   const date = mdDate_(payload.businessDate, "Tanggal", mdToday_());
@@ -312,9 +329,6 @@ function opSalesDraftSave_(context, payload, request) {
     const cash = mdMoney_(payments.CASH === undefined ? 0 : payments.CASH, "Pembayaran tunai", true);
     const qris = mdMoney_(payments.QRIS_TF === undefined ? 0 : payments.QRIS_TF, "Pembayaran QRIS/transfer", true);
     const usedProducts = {};
-    const usedReceipts = {};
-    const stockBalances = {};
-    opStockForOutlet_(outletId).forEach(function (item) { stockBalances[item.stockReceiptId] = item.quantityAvailable; });
     let gross = 0;
     let totalQty = 0;
     const preparedLines = [];
@@ -325,33 +339,18 @@ function opSalesDraftSave_(context, payload, request) {
       const product = mdFind_("Products", "product_id", productId);
       if (!product || !isTrue_(product.is_active)) throw appError_("VALIDATION_ERROR", "Produk tidak aktif atau tidak ditemukan.");
       const quantity = opPositiveInteger_(line.quantitySold, "Jumlah terjual");
-      const price = Number(product.default_selling_price || 0);
+      const price = line.unitSellingPrice === undefined || line.unitSellingPrice === "" ?
+        Number(product.default_selling_price || 0) : mdMoney_(line.unitSellingPrice, "Harga jual satuan", true);
       if (!Number.isSafeInteger(price) || price < 0) throw appError_("VALIDATION_ERROR", "Harga jual produk belum valid.");
-      const allocs = Array.isArray(line.sourceAllocations) ? line.sourceAllocations : [];
-      if (!allocs.length) throw appError_("STOCK_ALLOCATION_REQUIRED", "Setiap penjualan harus dialokasikan ke sumber stok supplier.");
-      let allocTotal = 0;
-      const lineAllocs = [];
-      allocs.forEach(function (allocation) {
-        const receiptId = mdText_(allocation.stockReceiptId, "Sumber stok", 80, true);
-        const qty = opPositiveInteger_(allocation.quantity, "Jumlah alokasi");
-        const receipt = mdFind_("StockReceipts", "receipt_id", receiptId);
-        if (!receipt || String(receipt.outlet_id) !== outletId || String(receipt.product_id) !== productId) throw appError_("VALIDATION_ERROR", "Sumber stok tidak cocok dengan produk atau lapak.");
-        usedReceipts[receiptId] = (usedReceipts[receiptId] || 0) + qty;
-        if (usedReceipts[receiptId] > Number(stockBalances[receiptId] || 0)) throw appError_("INSUFFICIENT_STOCK", "Alokasi melebihi stok yang tersedia dari salah satu supplier.");
-        allocTotal += qty;
-        lineAllocs.push({ receipt: receipt, quantity: qty });
-      });
-      if (allocTotal !== quantity) throw appError_("STOCK_ALLOCATION_REQUIRED", "Total alokasi sumber supplier harus sama dengan jumlah produk terjual.");
       gross += quantity * price;
       totalQty += quantity;
-      preparedLines.push({ product: product, quantity: quantity, price: price, gross: quantity * price, allocations: lineAllocs });
+      preparedLines.push({ product: product, quantity: quantity, price: price, gross: quantity * price });
     });
     if (cash + qris !== gross) throw appError_("VALIDATION_ERROR", "Total tunai + QRIS/transfer harus sama dengan total penjualan.");
     const previousDraft = dbReadObjects_("DailySales").filter(function (row) {
       return String(row.outlet_day_id) === String(day.outlet_day_id) && row.status === "DRAFT";
     });
     previousDraft.forEach(function (row) { dbUpdateByKey_("DailySales", "daily_sales_id", row.daily_sales_id, { status: "SUPERSEDED" }); });
-
     const salesId = dbNewId_();
     dbAppendObjects_("DailySales", [{
       daily_sales_id: salesId, outlet_day_id: day.outlet_day_id,
@@ -360,27 +359,12 @@ function opSalesDraftSave_(context, payload, request) {
       created_at: serverTimeIso_(), request_id: requestId
     }]);
     preparedLines.forEach(function (line) {
-      const lineId = dbNewId_();
       dbAppendObjects_("DailySalesLines", [{
-        sales_line_id: lineId, daily_sales_id: salesId,
+        sales_line_id: dbNewId_(), daily_sales_id: salesId,
         product_id: line.product.product_id, qty_sold: line.quantity,
         unit_selling_price_snapshot: line.price,
         gross_sales_amount: line.gross, notes: "", request_id: requestId
       }]);
-      line.allocations.forEach(function (allocation) {
-        const receipt = allocation.receipt;
-        const isConsignment = receipt.procurement_type_snapshot === "TITIP_JUAL";
-        const supplierRight = isConsignment ? Number(receipt.supplier_entitlement_snapshot || 0) * allocation.quantity : 0;
-        dbAppendObjects_("SalesSourceAllocations", [{
-          allocation_id: dbNewId_(), sales_line_id: lineId, receipt_id: receipt.receipt_id,
-          allocated_qty: allocation.quantity,
-          procurement_type_snapshot: receipt.procurement_type_snapshot,
-          capital_unit_cost_snapshot: receipt.capital_unit_cost_snapshot,
-          supplier_entitlement_snapshot: receipt.supplier_entitlement_snapshot,
-          supplier_right_amount: supplierRight,
-          created_by: context.user.user_id, created_at: serverTimeIso_(), request_id: requestId
-        }]);
-      });
     });
     if (cash > 0) dbAppendObjects_("DailyPaymentBreakdown", [{ payment_breakdown_id: dbNewId_(), daily_sales_id: salesId, channel: "CASH", amount: cash, money_entry_id: "", created_at: serverTimeIso_(), request_id: requestId }]);
     if (qris > 0) dbAppendObjects_("DailyPaymentBreakdown", [{ payment_breakdown_id: dbNewId_(), daily_sales_id: salesId, channel: "QRIS_TF", amount: qris, money_entry_id: "", created_at: serverTimeIso_(), request_id: requestId }]);
@@ -388,7 +372,6 @@ function opSalesDraftSave_(context, payload, request) {
     return { dailySalesId: salesId, outletDayId: day.outlet_day_id, grossSalesAmount: gross, totalQtySold: totalQty, status: "DRAFT" };
   });
 }
-
 function opLatestDispositionProposals_(outletDayId) {
   const rows = opReadCommitted_("StockMovements").filter(function (row) {
     return row.movement_type === "DISPOSITION_PROPOSED" &&
@@ -405,39 +388,130 @@ function opLatestDispositionProposals_(outletDayId) {
   });
 }
 
+function opBuildStockReconciliation_(outletId, outletDayId, salesId) {
+  const available = opStockForOutlet_(outletId);
+  const proposals = opLatestDispositionProposals_(outletDayId);
+  const proposalMap = {};
+  proposals.forEach(function (item) { proposalMap[item.stockReceiptId] = item; });
+  const sourceRows = [];
+  const productTotals = {};
+  const issues = [];
+  available.forEach(function (stock) {
+    const proposal = proposalMap[stock.stockReceiptId];
+    if (!proposal) {
+      issues.push({ code: "SOURCE_NOT_COUNTED", productName: stock.productName, supplierName: stock.supplierName, stockReceiptId: stock.stockReceiptId });
+      return;
+    }
+    const remaining = Number(proposal.quantityRemaining);
+    if (!Number.isSafeInteger(remaining) || remaining < 0 || remaining > stock.quantityAvailable) {
+      issues.push({ code: "INVALID_REMAINING", productName: stock.productName, supplierName: stock.supplierName, stockReceiptId: stock.stockReceiptId });
+      return;
+    }
+    const sold = stock.quantityAvailable - remaining;
+    productTotals[stock.productId] = (productTotals[stock.productId] || 0) + sold;
+    const returned = Number(proposal.quantityReturned || 0);
+    if (!Number.isSafeInteger(returned) || returned < 0 || returned > remaining) {
+      issues.push({ code: "INVALID_RETURN", productName: stock.productName, supplierName: stock.supplierName, stockReceiptId: stock.stockReceiptId });
+    }
+    sourceRows.push({
+      stockReceiptId: stock.stockReceiptId, productId: stock.productId,
+      productName: stock.productName, supplierId: stock.supplierId,
+      supplierName: stock.supplierName, procurementType: stock.procurementType,
+      quantityBeforeClose: stock.quantityAvailable, quantitySold: sold,
+      quantityRemaining: remaining, quantityReturned: returned,
+      disposition: proposal.disposition, leftoverPolicy: stock.leftoverPolicy,
+      unitCost: stock.unitCost, supplierEntitlement: stock.supplierEntitlement
+    });
+    if (returned < remaining && proposal.disposition === "RETURN_TO_SUPPLIER") {
+      issues.push({ code: "RETURN_SHORTAGE", productName: stock.productName, supplierName: stock.supplierName, quantity: remaining - returned, stockReceiptId: stock.stockReceiptId });
+    }
+  });
+  const sales = salesId ? mdFind_("DailySales", "daily_sales_id", salesId) : null;
+  const lines = sales ? dbReadObjects_("DailySalesLines").filter(function (row) { return String(row.daily_sales_id) === String(salesId); }) : [];
+  lines.forEach(function (line) {
+    const reconciled = Number(productTotals[String(line.product_id)] || 0);
+    if (reconciled !== Number(line.qty_sold || 0)) {
+      const product = mdFind_("Products", "product_id", line.product_id);
+      issues.push({
+        code: "SALES_STOCK_MISMATCH", productName: product ? product.product_name : "",
+        quantitySoldOnSales: Number(line.qty_sold || 0), quantityDerivedFromSources: reconciled,
+        difference: reconciled - Number(line.qty_sold || 0)
+      });
+    }
+  });
+  Object.keys(productTotals).forEach(function (productId) {
+    const line = lines.filter(function (row) { return String(row.product_id) === productId; })[0];
+    if (!line && productTotals[productId] > 0) {
+      const product = mdFind_("Products", "product_id", productId);
+      issues.push({ code: "SOURCE_SOLD_WITHOUT_SALE", productName: product ? product.product_name : "", quantityDerivedFromSources: productTotals[productId] });
+    }
+  });
+  return { sources: sourceRows, productTotals: productTotals, issues: issues };
+}
+
 function opStockDispositionSave_(context, payload, request) {
   return runIdempotentWrite_(request, context.user, function (requestId) {
     const outletId = mdText_(payload.outletId, "Lapak", 80, true);
     const date = mdDate_(payload.businessDate, "Tanggal", mdToday_());
     const day = opEnsureOutletDay_(context, outletId, date);
-    if (!Array.isArray(payload.items) || !payload.items.length) throw appError_("VALIDATION_ERROR", "Pilih minimal satu sisa stok untuk diproses.");
-    const available = opStockAfterDraftSales_(outletId, day.outlet_day_id);
+    if (!Array.isArray(payload.items)) throw appError_("VALIDATION_ERROR", "Data sisa stok tidak valid.");
+    const available = opStockForOutlet_(outletId);
+    const inputMap = {};
+    payload.items.forEach(function (item) { inputMap[String(item.stockReceiptId)] = item; });
+    if (Object.keys(inputMap).length !== available.length) throw appError_("VALIDATION_ERROR", "Isi sisa untuk setiap sumber stok yang masih tersedia.");
     const saved = [];
-    payload.items.forEach(function (item) {
-      const receiptId = mdText_(item.stockReceiptId, "Sumber stok", 80, true);
-      const disposition = String(item.disposition || "").toUpperCase();
-      if (["CARRY_NEXT_DAY", "RETURN_TO_SUPPLIER", "WRITE_OFF"].indexOf(disposition) < 0) throw appError_("VALIDATION_ERROR", "Jenis disposisi sisa tidak valid.");
-      const stock = available.filter(function (row) { return row.stockReceiptId === receiptId; })[0];
-      if (!stock) throw appError_("NOT_FOUND", "Sumber stok sisa tidak ditemukan.");
-      const quantityRemaining = opPositiveInteger_(item.quantityRemaining, "Jumlah sisa");
-      if (quantityRemaining !== stock.quantityAvailable) throw appError_("VERSION_CONFLICT", "Jumlah stok berubah. Muat ulang daftar stok sebelum menyimpan disposisi.");
-      if (disposition === "CARRY_NEXT_DAY" && stock.leftoverPolicy !== "CARRY_ALLOWED") throw appError_("VALIDATION_ERROR", "Kesepakatan produk ini tidak mengizinkan sisa dibawa ke hari berikutnya.");
-      if (disposition === "RETURN_TO_SUPPLIER" && stock.procurementType !== "TITIP_JUAL") throw appError_("VALIDATION_ERROR", "Pengembalian ke supplier hanya tersedia untuk stok Titip Jual.");
-      if (disposition === "WRITE_OFF" && String(context.user.role) !== "ADMIN") throw appError_("FORBIDDEN", "Penghapusan sisa stok menjadi kerugian harus ditetapkan Admin.");
+    available.forEach(function (stock) {
+      const item = inputMap[stock.stockReceiptId];
+      if (!item) throw appError_("VALIDATION_ERROR", "Sumber stok " + stock.productName + " — " + stock.supplierName + " belum dihitung.");
+      const remaining = Number(item.quantityRemaining);
+      if (!Number.isSafeInteger(remaining) || remaining < 0 || remaining > stock.quantityAvailable) throw appError_("VALIDATION_ERROR", "Jumlah sisa tidak valid untuk " + stock.productName + ".");
+      const returned = item.quantityReturned === undefined || item.quantityReturned === "" ? 0 : Number(item.quantityReturned);
+      if (!Number.isSafeInteger(returned) || returned < 0 || returned > remaining) throw appError_("VALIDATION_ERROR", "Jumlah retur tidak valid untuk " + stock.productName + ".");
+      let disposition = String(item.disposition || "").toUpperCase();
+      if (stock.procurementType === "BUY_PUTUS") {
+        disposition = remaining > 0 ? "WRITE_OFF" : "NONE";
+        if (returned > 0) throw appError_("VALIDATION_ERROR", "Sisa Beli Putus tidak menggunakan retur supplier.");
+      } else if (remaining === 0) {
+        disposition = "NONE";
+      } else {
+        if (stock.leftoverPolicy === "EXPIRE_AT_CLOSE" && disposition !== "RETURN_TO_SUPPLIER") {
+          throw appError_("VALIDATION_ERROR", "Sisa Titip Jual wajib dikembalikan kepada supplier sesuai kesepakatan.");
+        }
+        if (stock.leftoverPolicy === "CARRY_ALLOWED" && ["CARRY_NEXT_DAY", "RETURN_TO_SUPPLIER"].indexOf(disposition) < 0) {
+          throw appError_("VALIDATION_ERROR", "Pilih sisa dibawa atau dikembalikan untuk " + stock.productName + ".");
+        }
+        if (disposition === "CARRY_NEXT_DAY" && returned > 0) throw appError_("VALIDATION_ERROR", "Stok yang dibawa tidak boleh dicatat sebagai retur.");
+        if (disposition !== "CARRY_NEXT_DAY" && disposition !== "RETURN_TO_SUPPLIER") throw appError_("VALIDATION_ERROR", "Disposisi sisa tidak valid.");
+      }
       dbAppendObjects_("StockMovements", [{
-        stock_movement_id: dbNewId_(), receipt_id: receiptId,
+        stock_movement_id: dbNewId_(), receipt_id: stock.stockReceiptId,
         outlet_day_id: day.outlet_day_id, movement_type: "DISPOSITION_PROPOSED",
         qty_delta: 0, reference_type: "OUTLET_DAY_DISPOSITION",
-        reference_id: day.outlet_day_id, reason: JSON.stringify({ disposition: disposition, quantityRemaining: quantityRemaining }),
+        reference_id: day.outlet_day_id,
+        reason: JSON.stringify({ disposition: disposition, quantityRemaining: remaining, quantityReturned: returned }),
         created_by: context.user.user_id, created_at: serverTimeIso_(),
         request_id: requestId, damage_stage: "", responsible_party: ""
       }]);
-      saved.push({ stockReceiptId: receiptId, quantityRemaining: quantityRemaining, disposition: disposition });
+      saved.push({ stockReceiptId: stock.stockReceiptId, quantityBeforeClose: stock.quantityAvailable, quantityRemaining: remaining, quantitySold: stock.quantityAvailable - remaining, quantityReturned: returned, disposition: disposition });
     });
-    return { outletDayId: day.outlet_day_id, proposals: saved };
+
+    const cashActual = mdMoney_(payload.cashActualAmount, "Uang tunai fisik aktual", true);
+    const cashDifferenceNote = mdText_(payload.cashDifferenceNote, "Keterangan selisih kas", 500, false);
+    const sales = dbReadObjects_("DailySales").filter(function (row) { return String(row.outlet_day_id) === String(day.outlet_day_id) && row.status === "DRAFT"; }).sort(function (a, b) { return String(b.created_at).localeCompare(a.created_at); })[0];
+    const paymentRows = sales ? dbReadObjects_("DailyPaymentBreakdown").filter(function (row) { return String(row.daily_sales_id) === String(sales.daily_sales_id); }) : [];
+    const cashSales = paymentRows.filter(function (row) { return row.channel === "CASH"; }).reduce(function (sum, row) { return sum + Number(row.amount || 0); }, 0);
+    const outlet = mdFind_("Outlets", "outlet_id", outletId);
+    const wallet = mdFind_("MoneyAccounts", "money_account_id", outlet.wallet_account_id);
+    const cashExpected = opAccountBalance_(wallet.money_account_id) + cashSales;
+    const cashDifference = cashActual - cashExpected;
+    if (cashDifference !== 0 && !cashDifferenceNote) throw appError_("VALIDATION_ERROR", "Keterangan selisih uang fisik wajib diisi.");
+    dbUpdateByKey_("OutletDays", "outlet_day_id", day.outlet_day_id, {
+      cash_expected_amount: cashExpected, cash_actual_amount: cashActual,
+      cash_difference_amount: cashDifference, cash_difference_note: cashDifferenceNote
+    });
+    return { outletDayId: day.outlet_day_id, items: saved, cashExpected: cashExpected, cashActual: cashActual, cashDifference: cashDifference };
   });
 }
-
 function opStockAfterDraftSales_(outletId, outletDayId, salesId) {
   const stock = opStockForOutlet_(outletId);
   const sales = salesId ? mdFind_("DailySales", "daily_sales_id", salesId) :
@@ -485,13 +559,23 @@ function opDailyReportSubmit_(context, payload, request) {
     const sales = dbReadObjects_("DailySales").filter(function (row) {
       return String(row.outlet_day_id) === String(day.outlet_day_id) && row.status === "DRAFT";
     }).sort(function (a, b) { return String(b.created_at).localeCompare(String(a.created_at)); })[0];
-    if (!sales) throw appError_("VALIDATION_ERROR", "Simpan draft penjualan terlebih dahulu, termasuk bila tidak ada penjualan.");
+    if (!sales) throw appError_("VALIDATION_ERROR", "Simpan rekap penjualan terlebih dahulu, termasuk bila tidak ada penjualan.");
     const openAttendance = dbReadObjects_("Attendances").filter(function (row) {
       return String(row.outlet_day_id) === String(day.outlet_day_id) && row.status === "OPEN";
     });
     if (openAttendance.length) throw appError_("VALIDATION_ERROR", "Masih ada karyawan yang belum melakukan clock-out.");
+    if (day.cash_actual_amount === "" || day.cash_actual_amount === null || day.cash_actual_amount === undefined) {
+      throw appError_("VALIDATION_ERROR", "Hitung dan simpan uang fisik aktual sebelum mengirim laporan.");
+    }
+    const reconciliation = opBuildStockReconciliation_(outletId, day.outlet_day_id, sales.daily_sales_id);
+    if (reconciliation.issues.length) throw appError_("STOCK_RECONCILIATION_MISMATCH", "Rekonsiliasi penjualan dan sisa stok belum cocok. Periksa jumlah sumber stok sebelum mengirim laporan.", false, { issues: reconciliation.issues });
     const revision = dbReadObjects_("DailyReports").filter(function (row) { return String(row.outlet_day_id) === String(day.outlet_day_id); }).reduce(function (max, row) { return Math.max(max, Number(row.revision_no || 0)); }, 0) + 1;
     const snapshot = opDailyReportSnapshot_(day, sales);
+    snapshot.stockReconciliation = reconciliation;
+    snapshot.cashReconciliation = {
+      expected: Number(day.cash_expected_amount || 0), actual: Number(day.cash_actual_amount || 0),
+      difference: Number(day.cash_difference_amount || 0), note: String(day.cash_difference_note || "")
+    };
     const reportId = dbNewId_();
     dbAppendObjects_("DailyReports", [{
       daily_report_id: reportId, outlet_day_id: day.outlet_day_id,
@@ -502,11 +586,10 @@ function opDailyReportSubmit_(context, payload, request) {
     }]);
     dbUpdateByKey_("DailySales", "daily_sales_id", sales.daily_sales_id, { status: "SUBMITTED" });
     dbUpdateByKey_("OutletDays", "outlet_day_id", day.outlet_day_id, { status: "CLOSING" });
-    auditLog_(context.user.user_id, "dailyReport.submitted", "DailyReports", reportId, null, { revision: revision }, requestId);
-    return { reportId: reportId, revision: revision, status: "SUBMITTED", grossSalesAmount: snapshot.grossSalesAmount, totalQtySold: snapshot.totalQtySold };
+    auditLog_(context.user.user_id, "dailyReport.submitted", "DailyReports", reportId, null, { revision: revision, stockSources: reconciliation.sources.length, cashDifference: Number(day.cash_difference_amount || 0) }, requestId);
+    return { reportId: reportId, revision: revision, status: "SUBMITTED", grossSalesAmount: snapshot.grossSalesAmount, totalQtySold: snapshot.totalQtySold, cashDifference: Number(day.cash_difference_amount || 0) };
   });
 }
-
 function opDailyReportReview_(context, payload) {
   requireRole_(context, ["ADMIN"]);
   const outletId = mdText_(payload.outletId, "Lapak", 80, true);
@@ -526,45 +609,74 @@ function opDailyReportReview_(context, payload) {
 }
 
 function opFinalizeDispositions_(context, day, requestId) {
-  const current = opStockForOutlet_(day.outlet_id, requestId);
-  const proposals = opLatestDispositionProposals_(day.outlet_day_id);
-  const proposalMap = {};
-  proposals.forEach(function (item) { proposalMap[item.stockReceiptId] = item.disposition; });
+  const reconciliation = opBuildStockReconciliation_(day.outlet_id, day.outlet_day_id, mdFind_("DailySales", "outlet_day_id", day.outlet_day_id).daily_sales_id);
+  if (reconciliation.issues.length) throw appError_("STOCK_RECONCILIATION_MISMATCH", "Rekonsiliasi sumber stok belum lulus.");
   const finalized = [];
-  current.forEach(function (stock) {
-    const action = proposalMap[stock.stockReceiptId] || (stock.leftoverPolicy === "CARRY_ALLOWED" ? "CARRY_NEXT_DAY" : "");
-    if (!action) throw appError_("VALIDATION_ERROR", "Sisa " + stock.productName + " dari supplier " + stock.supplierName + " belum diputuskan Admin.");
-    const proposal = proposals.filter(function (item) { return item.stockReceiptId === stock.stockReceiptId; })[0];
-    if (proposal && proposal.quantityRemaining !== null && proposal.quantityRemaining !== stock.quantityAvailable) throw appError_("VERSION_CONFLICT", "Jumlah sisa " + stock.productName + " berubah setelah disposisi disimpan. Muat ulang dan simpan disposisi kembali.");
-    if (action === "CARRY_NEXT_DAY") {
-      if (stock.leftoverPolicy !== "CARRY_ALLOWED") throw appError_("VALIDATION_ERROR", "Sisa produk " + stock.productName + " tidak boleh dibawa ke hari berikutnya.");
-      dbAppendObjects_("StockMovements", [{
-        stock_movement_id: dbNewId_(), receipt_id: stock.stockReceiptId, outlet_day_id: day.outlet_day_id,
-        movement_type: "CARRY_FORWARD_EVENT", qty_delta: 0, reference_type: "DAILY_REPORT",
-        reference_id: day.outlet_day_id, reason: "Disetujui untuk dibawa ke hari berikutnya",
-        created_by: context.user.user_id, created_at: serverTimeIso_(), request_id: requestId,
-        damage_stage: "", responsible_party: ""
-      }]);
-    } else if (action === "RETURN_TO_SUPPLIER" || action === "WRITE_OFF") {
-      if (action === "RETURN_TO_SUPPLIER" && stock.procurementType !== "TITIP_JUAL") throw appError_("VALIDATION_ERROR", "Hanya stok Titip Jual yang dapat dikembalikan ke supplier.");
-      const responsible = action === "RETURN_TO_SUPPLIER" ? "SUPPLIER" : (stock.procurementType === "BUY_PUTUS" ? "BUSINESS" : "OUTLET");
-      dbAppendObjects_("StockMovements", [{
-        stock_movement_id: dbNewId_(), receipt_id: stock.stockReceiptId, outlet_day_id: day.outlet_day_id,
-        movement_type: action === "RETURN_TO_SUPPLIER" ? "RETURN_TO_SUPPLIER" : "EXPIRED_LOSS",
-        qty_delta: -stock.quantityAvailable, reference_type: "DAILY_REPORT",
-        reference_id: day.outlet_day_id, reason: "Disposisi sisa disetujui Admin",
-        created_by: context.user.user_id, created_at: serverTimeIso_(), request_id: requestId,
-        damage_stage: "", responsible_party: responsible
-      }]);
+  reconciliation.sources.forEach(function (source) {
+    const remaining = source.quantityRemaining;
+    const action = source.disposition;
+    if (source.procurementType === "BUY_PUTUS") {
+      if (remaining > 0) {
+        dbAppendObjects_("StockMovements", [{
+          stock_movement_id: dbNewId_(), receipt_id: source.stockReceiptId,
+          outlet_day_id: day.outlet_day_id, movement_type: "EXPIRED_LOSS",
+          qty_delta: -remaining, reference_type: "DAILY_REPORT",
+          reference_id: day.outlet_day_id, reason: "Sisa Beli Putus menjadi kerugian hari tersebut",
+          created_by: context.user.user_id, created_at: serverTimeIso_(),
+          request_id: requestId, damage_stage: "", responsible_party: "BUSINESS"
+        }]);
+      }
+      finalized.push({ stockReceiptId: source.stockReceiptId, disposition: "WRITE_OFF", quantity: remaining, lossCost: remaining * Number(source.unitCost || 0) });
+      return;
     }
-    finalized.push({ stockReceiptId: stock.stockReceiptId, disposition: action, quantity: stock.quantityAvailable });
+    if (remaining <= 0) {
+      finalized.push({ stockReceiptId: source.stockReceiptId, disposition: "NONE", quantity: 0 });
+      return;
+    }
+    if (action === "CARRY_NEXT_DAY") {
+      dbAppendObjects_("StockMovements", [{
+        stock_movement_id: dbNewId_(), receipt_id: source.stockReceiptId,
+        outlet_day_id: day.outlet_day_id, movement_type: "CARRY_FORWARD_EVENT",
+        qty_delta: 0, reference_type: "DAILY_REPORT", reference_id: day.outlet_day_id,
+        reason: "Sisa Titip Jual dibawa ke hari berikutnya dengan sumber yang sama",
+        created_by: context.user.user_id, created_at: serverTimeIso_(),
+        request_id: requestId, damage_stage: "", responsible_party: ""
+      }]);
+      finalized.push({ stockReceiptId: source.stockReceiptId, disposition: action, quantity: remaining });
+      return;
+    }
+    if (action === "RETURN_TO_SUPPLIER") {
+      const returned = Number(source.quantityReturned || 0);
+      const shortage = remaining - returned;
+      if (returned > 0) {
+        dbAppendObjects_("StockMovements", [{
+          stock_movement_id: dbNewId_(), receipt_id: source.stockReceiptId,
+          outlet_day_id: day.outlet_day_id, movement_type: "RETURN_TO_SUPPLIER",
+          qty_delta: -returned, reference_type: "DAILY_REPORT",
+          reference_id: day.outlet_day_id, reason: "Retur aktual kepada supplier",
+          created_by: context.user.user_id, created_at: serverTimeIso_(),
+          request_id: requestId, damage_stage: "", responsible_party: "SUPPLIER"
+        }]);
+      }
+      if (shortage > 0) {
+        dbAppendObjects_("StockMovements", [{
+          stock_movement_id: dbNewId_(), receipt_id: source.stockReceiptId,
+          outlet_day_id: day.outlet_day_id, movement_type: "RETURN_SHORTAGE",
+          qty_delta: -shortage, reference_type: "DAILY_REPORT",
+          reference_id: day.outlet_day_id, reason: "Sisa tidak seluruhnya berhasil dikembalikan; wajib ditinjau Admin",
+          created_by: context.user.user_id, created_at: serverTimeIso_(),
+          request_id: requestId, damage_stage: "RETURN_SHORTAGE", responsible_party: "OUTLET"
+        }]);
+      }
+      finalized.push({ stockReceiptId: source.stockReceiptId, disposition: action, quantityReturned: returned, shortage: shortage });
+      return;
+    }
+    throw appError_("VALIDATION_ERROR", "Disposisi sisa Titip Jual belum diputuskan.");
   });
   return finalized;
 }
-
 function opPostApprovedSales_(context, day, sales, requestId) {
   const lines = dbReadObjects_("DailySalesLines").filter(function (row) { return String(row.daily_sales_id) === String(sales.daily_sales_id); });
-  const allocationRows = dbReadObjects_("SalesSourceAllocations");
   const payments = dbReadObjects_("DailyPaymentBreakdown").filter(function (row) { return String(row.daily_sales_id) === String(sales.daily_sales_id); });
   const outlet = mdFind_("Outlets", "outlet_id", day.outlet_id);
   const wallet = outlet ? mdFind_("MoneyAccounts", "money_account_id", outlet.wallet_account_id) : null;
@@ -575,33 +687,45 @@ function opPostApprovedSales_(context, day, sales, requestId) {
     const moneyId = opAppendMoney_(account.money_account_id, day.outlet_day_id, "SALES_RECEIPT", "IN", Number(payment.amount || 0), payment.channel, "DAILY_SALES", sales.daily_sales_id, context.user.user_id, requestId);
     dbUpdateByKey_("DailyPaymentBreakdown", "payment_breakdown_id", payment.payment_breakdown_id, { money_entry_id: moneyId });
   });
+  const reconciliation = opBuildStockReconciliation_(day.outlet_id, day.outlet_day_id, sales.daily_sales_id);
+  if (reconciliation.issues.length) throw appError_("STOCK_RECONCILIATION_MISMATCH", "Stok tidak cocok ketika Admin menyetujui laporan.");
+  const receipts = {};
+  reconciliation.sources.forEach(function (source) { receipts[source.stockReceiptId] = source; });
   lines.forEach(function (line) {
-    allocationRows.filter(function (row) { return String(row.sales_line_id) === String(line.sales_line_id); }).forEach(function (allocation) {
-      if (allocation.procurement_type_snapshot === "TITIP_JUAL" && Number(allocation.supplier_right_amount || 0) > 0) {
-        const receipt = mdFind_("StockReceipts", "receipt_id", allocation.receipt_id);
+    reconciliation.sources.filter(function (source) { return String(source.productId) === String(line.product_id) && source.quantitySold > 0; }).forEach(function (source) {
+      const receipt = mdFind_("StockReceipts", "receipt_id", source.stockReceiptId);
+      const supplierRight = source.procurementType === "TITIP_JUAL" ? Number(source.supplierEntitlement || 0) * Number(source.quantitySold) : 0;
+      const allocationId = dbNewId_();
+      dbAppendObjects_("SalesSourceAllocations", [{
+        allocation_id: allocationId, sales_line_id: line.sales_line_id,
+        receipt_id: source.stockReceiptId, allocated_qty: source.quantitySold,
+        procurement_type_snapshot: source.procurementType,
+        capital_unit_cost_snapshot: source.unitCost === null ? "" : source.unitCost,
+        supplier_entitlement_snapshot: source.supplierEntitlement === null ? "" : source.supplierEntitlement,
+        supplier_right_amount: supplierRight,
+        created_by: context.user.user_id, created_at: serverTimeIso_(), request_id: requestId
+      }]);
+      dbAppendObjects_("StockMovements", [{
+        stock_movement_id: dbNewId_(), receipt_id: source.stockReceiptId,
+        outlet_day_id: day.outlet_day_id, movement_type: "SOLD",
+        qty_delta: -source.quantitySold, reference_type: "DAILY_SALES_LINE",
+        reference_id: line.sales_line_id, reason: "Terjual berdasarkan rekonsiliasi sisa per sumber",
+        created_by: context.user.user_id, created_at: serverTimeIso_(),
+        request_id: requestId, damage_stage: "", responsible_party: ""
+      }]);
+      if (supplierRight > 0) {
         dbAppendObjects_("SupplierPayablesLedger", [{
           payable_entry_id: dbNewId_(), supplier_id: receipt ? receipt.supplier_id : "",
           outlet_id: day.outlet_id, outlet_day_id: day.outlet_day_id,
-          entry_type: "SALE_ACCRUAL", amount_signed: Number(allocation.supplier_right_amount || 0),
-          allocation_id: allocation.allocation_id, supplier_payment_line_id: "",
-          reference_id: allocation.allocation_id, created_by: context.user.user_id,
+          entry_type: "SALE_ACCRUAL", amount_signed: supplierRight,
+          allocation_id: allocationId, supplier_payment_line_id: "",
+          reference_id: allocationId, created_by: context.user.user_id,
           created_at: serverTimeIso_(), request_id: requestId
         }]);
       }
     });
-    const qty = Number(line.qty_sold || 0);
-    dbReadObjects_("SalesSourceAllocations").filter(function (allocation) { return String(allocation.sales_line_id) === String(line.sales_line_id); }).forEach(function (allocation) {
-      dbAppendObjects_("StockMovements", [{
-        stock_movement_id: dbNewId_(), receipt_id: allocation.receipt_id, outlet_day_id: day.outlet_day_id,
-        movement_type: "SOLD", qty_delta: -Number(allocation.allocated_qty || 0),
-        reference_type: "DAILY_SALES_LINE", reference_id: line.sales_line_id,
-        reason: "Penjualan disetujui", created_by: context.user.user_id,
-        created_at: serverTimeIso_(), request_id: requestId, damage_stage: "", responsible_party: ""
-      }]);
-    });
   });
 }
-
 function opAccrueAttendance_(context, day, requestId) {
   const attendances = dbReadObjects_("Attendances").filter(function (row) {
     return String(row.outlet_day_id) === String(day.outlet_day_id) && row.status === "COMPLETED";
@@ -650,6 +774,8 @@ function opDailyReportApprove_(context, payload, request) {
     if (!day || !sales || sales.status !== "SUBMITTED") throw appError_("REPORT_NOT_REVIEWABLE", "Data penjualan atau hari operasional tidak sesuai.");
     opPostApprovedSales_(context, day, sales, requestId);
     const dispositions = opFinalizeDispositions_(context, day, requestId);
+    const returnShortages = dispositions.filter(function (item) { return Number(item.shortage || 0) > 0; });
+    if (returnShortages.length && !note) throw appError_("VALIDATION_ERROR", "Admin wajib memberi catatan saat menyetujui selisih retur supplier.");
     const earningEntries = opAccrueAttendance_(context, day, requestId);
     const now = serverTimeIso_();
     dbUpdateByKey_("DailySales", "daily_sales_id", sales.daily_sales_id, { status: "APPROVED" });
