@@ -38,6 +38,9 @@ function authLogin_(payload, requestId) {
   if (!login || typeof password !== "string" || !password) {
     throw appError_("VALIDATION_ERROR", "Isi email/username dan password.", false, { loginIdentifier: "Wajib diisi." });
   }
+  if (login.length > 254 || password.length > 256) {
+    throw appError_("VALIDATION_ERROR", "Email/username atau password melewati batas panjang yang diizinkan.");
+  }
 
   const cache = CacheService.getScriptCache();
   const throttleKey = loginThrottleKey_(login);
@@ -145,17 +148,33 @@ function authLogout_(context, requestId) {
   }
 }
 
+function authAssertSessionActive_(context) {
+  const session = dbFindFreshOne_("UserSessions", function (row) {
+    return String(row.session_id) === String(context.session.session_id) &&
+      String(row.user_id) === String(context.user.user_id);
+  });
+  if (!session || session.revoked_at) {
+    throw appError_("UNAUTHENTICATED", "Sesi sudah dicabut. Login kembali sebelum melanjutkan.");
+  }
+  const expiresAt = new Date(session.expires_at);
+  if (isNaN(expiresAt.getTime()) || expiresAt.getTime() <= serverNow_().getTime()) {
+    throw appError_("SESSION_EXPIRED", "Sesi sudah berakhir. Login kembali sebelum melanjutkan.");
+  }
+  return session;
+}
+
 function authChangePassword_(context, payload, requestId) {
   const currentPassword = String(payload.currentPassword || "");
   const originalHash = String(context.user.password_hash || "");
   const originalSalt = String(context.user.password_salt || "");
-  if (!verifyPassword_(currentPassword, originalSalt, originalHash)) {
+  if (currentPassword.length > 256 || !verifyPassword_(currentPassword, originalSalt, originalHash)) {
     throw appError_("UNAUTHENTICATED", "Password saat ini tidak sesuai.");
   }
   const updated = createPasswordHash_(String(payload.newPassword || ""));
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(APP_CONFIG.LOCK_WAIT_MS)) throw appError_("LOCK_TIMEOUT", "Server sedang memproses perubahan akun. Silakan ulangi.", true);
   try {
+    authAssertSessionActive_(context);
     const latestUser = dbFindFreshOne_("Users", function (row) {
       return String(row.user_id) === String(context.user.user_id);
     });
