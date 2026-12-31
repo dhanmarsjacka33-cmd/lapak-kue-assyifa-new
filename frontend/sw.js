@@ -7,11 +7,12 @@ self.addEventListener("activate", (event) => event.waitUntil(caches.keys().then(
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET" || url.origin !== self.location.origin || !SHELL_PATHS.has(url.pathname)) return;
-  event.respondWith(caches.match(event.request).then((cached) => cached || fetch(event.request).then((response) => {
-    if (response.ok && response.type === "basic") {
-      const copy = response.clone();
-      caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-    }
-    return response;
-  })));
+
+  // Network-first keeps installed PWAs current after a Pages release. The
+  // versioned shell cache is used only when the network is unavailable.
+  event.respondWith(fetch(event.request).then((response) => {
+    if (!response.ok || response.type !== "basic") return response;
+    const copy = response.clone();
+    return caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).then(() => response);
+  }).catch(() => caches.open(CACHE_NAME).then((cache) => cache.match(event.request)).then((cached) => cached || Response.error())));
 });
