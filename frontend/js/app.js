@@ -265,7 +265,7 @@
       '<div class="field full"><span class="field-label">Penugasan lapak *</span><div class="check-grid">' + (boxes || '<p class="form-hint">Buat lapak terlebih dahulu.</p>') + '</div></div>' +
       '<div class="field full"><span class="field-label">Tarif per lapak (Rupiah)</span><div class="rate-grid">' + (rates || '<p class="form-hint">Tidak ada lapak aktif.</p>') + '</div><p class="form-hint">Isi tarif sehari penuh dan setengah hari untuk setiap lapak yang ditugaskan.</p></div>' +
       '<div class="field full"><label for="field-notes">Catatan</label><textarea id="field-notes" name="notes">' + escapeHtml(d.notes || "") + '</textarea></div>' +
-      checkboxField("Akun dan karyawan aktif", d.active !== false && d.status !== "INACTIVE" ? "active" : "active", d.status !== "INACTIVE", true);
+      checkboxField("Akun dan karyawan aktif", "active", d.status !== "INACTIVE", true);
   }
 
   function editingPasswordLabel(item) { return item ? "Password baru (opsional)" : "Password awal"; }
@@ -297,6 +297,7 @@
       selectField("Produk", "productId", [{ value: "", label: "Pilih produk" }].concat(products.map((p) => ({ value: p.productId, label: p.name }))), d.productId || "", true, false) +
       selectField("Supplier", "supplierId", [{ value: "", label: "Tanpa supplier (khusus Beli Putus)" }].concat(suppliers.map((s) => ({ value: s.supplierId, label: s.name }))), d.supplierId || "", false, false) +
       selectField("Jenis pengadaan", "procurementType", [{ value: "BUY_PUTUS", label: "Beli Putus" }, { value: "TITIP_JUAL", label: "Titip Jual" }], d.procurementType || "BUY_PUTUS", true, false) +
+      selectField("Penanggung jawab pembayaran supplier", "paymentResponsible", [{ value: "OWNER", label: "Pemilik / pusat" }, { value: "OUTLET", label: "Lapak / karyawan" }], d.paymentResponsible || (d.procurementType === "BUY_PUTUS" ? "OWNER" : "OUTLET"), true, false) +
       field("Modal beli per unit (Rupiah)", "purchaseCost", d.purchaseCost, "number", false, false) +
       field("Hak supplier per unit terjual (Rupiah)", "supplierEntitlement", d.supplierEntitlement, "number", false, false) +
       selectField("Kebijakan default sisa", "leftoverPolicy", [{ value: "CARRY_ALLOWED", label: "Boleh dibawa; keputusan tetap oleh Admin" }, { value: "EXPIRE_AT_CLOSE", label: "Tidak dibawa ke hari berikutnya" }], d.leftoverPolicy || "CARRY_ALLOWED", true, true) +
@@ -395,19 +396,16 @@
     button.addEventListener("click", () => selectView(button.dataset.view));
   });
   $("#addEntityButton").addEventListener("click", async () => {
-    if (state.view === "employees" || state.view === "agreements") {
-      if (!state.master.outlets.length) await selectView("outlets");
-      if (state.view === "employees") { openEditor("employees", null); return; }
-      if (state.view === "agreements") {
-        await selectView("products");
-        await selectView("suppliers");
-        await selectView("agreements");
-        openEditor("agreements", null);
-        return;
-      }
+    if (state.view === "employees" && !state.master.outlets.some((outlet) => outlet.active)) {
+      showError($("#workspaceError"), "Buat minimal satu lapak aktif terlebih dahulu.");
+      return;
     }
     if (state.view === "agreements") {
       await selectView("products");
+      if (!state.master.products.some((product) => product.active)) {
+        showError($("#workspaceError"), "Buat minimal satu produk aktif terlebih dahulu.");
+        return;
+      }
       await selectView("suppliers");
       await selectView("agreements");
     }
@@ -452,7 +450,7 @@
         payload = { supplierId: entityId || undefined, name: get("name"), phone: get("phone"), address: get("address"), supplierType: get("supplierType"), active: checked("active") };
       } else {
         action = "agreements.save";
-        payload = { productId: get("productId"), supplierId: get("supplierId"), procurementType: get("procurementType"), purchaseCost: get("purchaseCost"), supplierEntitlement: get("supplierEntitlement"), leftoverPolicy: get("leftoverPolicy"), effectiveFrom: get("effectiveFrom") };
+        payload = { productId: get("productId"), supplierId: get("supplierId"), procurementType: get("procurementType"), paymentResponsible: get("paymentResponsible"), purchaseCost: get("purchaseCost"), supplierEntitlement: get("supplierEntitlement"), leftoverPolicy: get("leftoverPolicy"), effectiveFrom: get("effectiveFrom") };
       }
       await apiCall(action, payload);
       closeEditor();
