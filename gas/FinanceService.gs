@@ -43,7 +43,7 @@ function financeExpenseCategoriesSave_(context, payload, request) {
     mdEnsureUnique_("ExpenseCategories", "category_name", name, "expense_category_id", categoryId);
     const active = payload.active === undefined ? true : payload.active !== false;
     const id = existing ? categoryId : dbNewId_();
-    if (existing) dbUpdateByKey_("ExpenseCategories", "expense_category_id", id, { category_name: name, is_active: active });
+    if (existing) dbUpdateRequired_("ExpenseCategories", "expense_category_id", id, { category_name: name, is_active: active });
     else dbAppendObjects_("ExpenseCategories", [{ expense_category_id: id, category_name: name, is_active: active }]);
     auditLog_(context.user.user_id, existing ? "expenseCategory.updated" : "expenseCategory.created", "ExpenseCategories", id, existing, { name: name, active: active }, requestId);
     return { categoryId: id, name: name, active: active };
