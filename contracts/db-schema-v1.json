@@ -1,5 +1,5 @@
 {
-  "version": "1.2.0",
+  "version": "1.2.1",
   "source": "Blueprint_Database_Lapak_Kue_Pagi_v1.xlsx",
   "tables": [
     {
@@ -690,6 +690,12 @@
           "type": "TEXT",
           "required": false,
           "definition": "Alasan selisih jumlah rencana dengan penerimaan aktual."
+        },
+        {
+          "name": "stock_plan_line_id",
+          "type": "ID",
+          "required": false,
+          "definition": "Baris rencana stok sumber penerimaan bila berasal dari persiapan."
         }
       ]
     },
@@ -2368,6 +2374,12 @@
           "type": "TEXT",
           "required": true,
           "definition": "ID permintaan idempoten."
+        },
+        {
+          "name": "qty_received",
+          "type": "INTEGER",
+          "required": false,
+          "definition": "Jumlah aktual yang telah diterima untuk baris persiapan ini."
         }
       ]
     },
