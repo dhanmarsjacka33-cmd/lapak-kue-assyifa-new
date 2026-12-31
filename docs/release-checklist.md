@@ -1,39 +1,83 @@
-# Release checklist — sebelum data produksi
+# Release checklist — sebelum transaksi produksi
 
-## Infrastruktur
-- [ ] Database dibuat dengan 32 tab dan header tepat 300 definisi kolom.
-- [ ] Tidak ada sheet produksi aplikasi lama yang dipakai tanpa migrasi/backup resmi.
-- [ ] Backup spreadsheet terjadwal dan prosedur restore diuji.
-- [ ] Script Properties tidak terekspos ke frontend atau Git.
+Status setiap item harus dibuktikan pada lingkungan yang dituju. Test lokal/CI tidak membuktikan integrasi runtime Google Apps Script.
 
-## Bridge
-- [ ] Bridge READY diterima dari iframe yang tepat.
-- [ ] Parent memvalidasi `event.source` dan origin iframe yang benar.
-- [ ] Bridge memvalidasi `event.source`, `event.origin`, protocol, ukuran pesan, dan request shape.
-- [ ] Target origin tidak pernah `*`.
-- [ ] Chrome Android normal, incognito, dan PWA diuji.
-- [ ] Timeout/bridge reload menandai request sebagai tidak pasti dan retry memakai requestId yang sama.
+## 1. Source dan kontrak
 
-## Auth dan akses
-- [ ] Password hashing PBKDF2 benchmarked di GAS; latency login terukur.
-- [ ] Login gagal mengaktifkan rate limit.
+- [ ] Branch `main` bersih dan GitHub Actions `Foundation CI` berstatus hijau pada commit yang akan dirilis.
+- [ ] `npm run check` lulus pada Node.js 20+.
+- [ ] Schema `contracts/db-schema-v1.json` = 1.2.5, 38 tabel, 382 kolom.
+- [ ] API contract, `ApiActions.gs`, dan `ApiRouter.gs` sinkron (61 action saat dokumen ini dibuat).
+- [ ] File GAS di proyek Apps Script sama dengan source commit yang diuji.
+- [ ] URL Web App yang digunakan frontend menunjuk ke deployment GAS yang benar.
+
+## 2. Database dan backup
+
+- [ ] `SPREADSHEET_ID` diverifikasi karakter demi karakter.
+- [ ] Backup/copy database dibuat sebelum migrasi.
+- [ ] Backup dapat dibuka dan prosedur restore diuji pada salinan lain.
+- [ ] `healthCheckManually_()` dijalankan terlebih dahulu dan hasilnya disimpan.
+- [ ] `dbMigrateSchemaManually_()` hanya dijalankan setelah hasil preflight dipahami.
+- [ ] Health check sesudah migrasi menunjukkan 38 tabel/382 kolom dan schema version 1.2.5.
+- [ ] Tidak ada header mismatch, header gap, atau data tanpa header.
+- [ ] Sheet `Sheet1` berisi data tidak pernah ditimpa atau diganti nama.
+- [ ] Backup berkala dan pemilik/prosedur restore ditetapkan.
+
+## 3. Bridge dan PWA
+
+- [ ] `APP_ORIGIN_ALLOWLIST` berisi origin Pages HTTPS tepat, tidak kosong, tanpa path, dan tanpa wildcard.
+- [ ] Bridge READY berasal dari frame GAS yang benar.
+- [ ] Parent memvalidasi sumber frame dan host bridge; bridge memvalidasi sumber pesan, origin, protocol, dan request shape.
+- [ ] Target origin `postMessage` tidak pernah `*`.
+- [ ] Chrome Android normal, incognito, dan PWA terpasang diuji.
+- [ ] Refresh/update PWA tidak menggunakan cache frontend lama.
+- [ ] Service worker tidak menyimpan respons API, token sesi, atau data transaksi.
+- [ ] Timeout menampilkan status penyimpanan belum pasti; pengguna tidak mengirim transaksi baru tanpa pemeriksaan status request sebelumnya.
+
+## 4. Autentikasi dan otorisasi
+
+- [ ] PBKDF2 120.000 iterasi di-benchmark pada GAS target dan latency login dicatat.
+- [ ] Login gagal mengaktifkan rate limit; pesan gagal tidak membocorkan apakah akun terdaftar.
 - [ ] Token mentah tidak muncul di URL, log, atau sheet.
-- [ ] Logout, perubahan password, dan akun nonaktif mencabut sesi.
-- [ ] Karyawan tidak dapat mengubah role/userId/outlet scope dari payload palsu.
-- [ ] Karyawan tidak dapat membaca earnings karyawan lain.
+- [ ] Sheet hanya menyimpan hash token sesi.
+- [ ] Logout, perubahan password, reset password Admin, dan akun nonaktif mencabut sesi sesuai kebijakan.
+- [ ] Role dan outlet scope selalu diperiksa di backend, bukan hanya disembunyikan di UI.
+- [ ] Karyawan tidak dapat membaca data karyawan lain atau mengirim `userId`/outlet palsu untuk melampaui akses.
+- [ ] Action recovery hanya dapat diakses Admin.
 
-## Transaksi
-- [ ] Duplicate request + payload sama menghasilkan satu transaksi.
-- [ ] Request ID sama + payload berbeda ditolak.
-- [ ] Kegagalan paksa di antara penulisan detail dan commit marker membuat operasi tetap tersembunyi.
-- [ ] PREPARED yang tertinggal muncul pada laporan recovery Admin.
-- [ ] Penjualan dialokasikan eksplisit per receipt; tidak ada FIFO tersembunyi.
-- [ ] Saldo stok tidak negatif dan per supplier/receipt tere konsiliasi.
-- [ ] CASH vs QRIS/TF dan wallet vs kas pusat tere konsiliasi.
-- [ ] Hak supplier terakru sekali; pembayaran tidak mengurangi laba lagi.
-- [ ] Rumus Kas/Laporan belum dipakai sebelum disepakati dan diuji contoh transaksi.
+## 5. Transaksi dan recovery
 
-## Performa dan operasional
-- [ ] 4 pengguna bersamaan: target p95 tercapai.
-- [ ] 8 pengguna bersamaan: target p95 tercapai atau mitigasi tertulis.
-- [ ] 12 pengguna stress: tidak ada duplikasi/korupsi; kegagalan ditangani dengan aman.
+- [ ] Request ID + payload sama menghasilkan satu transaksi dan replay hasil yang sama.
+- [ ] Request ID sama dengan user/action/payload berbeda ditolak.
+- [ ] Fault injection sebelum/selama/sesudah domain write menguji status journal.
+- [ ] Hanya operasi `COMMITTED` terbaca sebagai transaksi selesai.
+- [ ] `FAILED_VALIDATION` dibedakan dari `FAILED_RECOVERY`.
+- [ ] `PREPARED` dan `FAILED_RECOVERY` muncul pada daftar recovery Admin.
+- [ ] Daftar recovery tidak mengubah data; tidak ada rollback/retry otomatis.
+- [ ] Prosedur manual untuk memeriksa setiap partial write ditulis dan diuji.
+- [ ] Koreksi transaksi final menggunakan reversal/adjustment, bukan penghapusan baris.
+
+## 6. Validasi domain dan laporan
+
+- [ ] Satu produk dengan banyak supplier tetap memiliki identitas produk yang sama.
+- [ ] Rekonsiliasi penjualan berdasarkan receipt sumber; tidak ada FIFO implisit.
+- [ ] Stok tidak negatif dan per sumber dapat direkonsiliasi.
+- [ ] Kebijakan carry/return/expired sesuai agreement snapshot.
+- [ ] BUY_PUTUS, TITIP_JUAL, modal, hak supplier, dan kerusakan tidak dihitung ganda.
+- [ ] Tunai, QRIS/transfer, dompet lapak, kas pusat, dan bank terpisah.
+- [ ] Hak supplier terakru satu kali dan alokasi pembayaran menutup kewajiban asal.
+- [ ] Rumus laba/kas dan laporan diverifikasi dengan transaksi contoh yang disetujui Admin.
+- [ ] Aturan DP/pelunasan/refund pesanan belum dianggap aktif sampai keputusan bisnis dan handler tersedia.
+
+## 7. Performa dan operasi
+
+Perkiraan awal penggunaan adalah 4–8 pengguna aktif bersamaan dan 10–20 akun karyawan. Ini adalah target pengujian, bukan kapasitas yang sudah dibuktikan.
+
+- [ ] p95 bootstrap, absensi, stok/penjualan, submit laporan, dan dashboard dicatat.
+- [ ] Uji 4 pengguna bersamaan tanpa duplikasi dan tanpa lock timeout yang tidak tertangani.
+- [ ] Uji 8 pengguna bersamaan; antrean lock dan waktu response dicatat.
+- [ ] Stress test dilakukan terkontrol dan tidak memakai transaksi produksi.
+- [ ] Pertumbuhan baris pada ledger, sesi, jurnal, dan laporan diproyeksikan.
+- [ ] Prosedur backup, restore, audit, recovery, dan dukungan pengguna ditetapkan.
+
+**Go-live hanya boleh dilakukan setelah semua item wajib terpenuhi dan hasilnya ditinjau.**
