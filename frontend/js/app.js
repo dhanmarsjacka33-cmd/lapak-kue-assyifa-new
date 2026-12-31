@@ -188,6 +188,8 @@
         error.appCode = response.error && response.error.code;
         error.requestId = response.requestId || requestId;
         error.fieldErrors = response.error && response.error.fieldErrors || {};
+        error.retryable = Boolean(response.error && response.error.retryable);
+        error.uncertain = error.retryable || error.appCode === "RECOVERY_REQUIRED";
         throw error;
       }
       if (state.pendingOperation &&
