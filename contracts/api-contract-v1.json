@@ -133,7 +133,8 @@
       ],
       "mutating": false,
       "payload": {
-        "limit": "optional integer, maximum 100"
+        "limit": "optional integer, maximum 100",
+        "offset": "optional non-negative integer"
       },
       "returns": "read-only list of PREPARED and FAILED_RECOVERY operations requiring Admin review"
     },
