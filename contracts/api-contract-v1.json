@@ -601,6 +601,18 @@
       "returns": "expense and matching cash movement"
     },
     {
+      "action": "supplierPayables.list",
+      "roles": [
+        "ADMIN",
+        "EMPLOYEE"
+      ],
+      "mutating": false,
+      "payload": {
+        "outletId": "UUID"
+      },
+      "returns": "unpaid Titip Jual supplier balances for the permitted outlet"
+    },
+    {
       "action": "supplierPayments.create",
       "roles": [
         "ADMIN",
