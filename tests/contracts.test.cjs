@@ -126,6 +126,33 @@ test('pending transaction state survives status lookup until the same request re
   assert.match(app, /state\.pendingOperation = null/);
 });
 
+test('service worker caches only explicit PWA shell assets', () => {
+  const source = fs.readFileSync(path.join(root, 'frontend/sw.js'), 'utf8');
+  const listeners = {};
+  const origin = 'https://dhanmarsjacka33-cmd.github.io';
+  const self = {
+    location: { href: origin + '/lapak-kue-assyifa-new/sw.js', origin },
+    addEventListener: (name, handler) => { listeners[name] = handler; },
+    clients: { claim: () => Promise.resolve() },
+    skipWaiting: () => Promise.resolve()
+  };
+  vm.runInNewContext(source, { self, URL, Promise, caches: {}, fetch() {} });
+
+  function isIntercepted(url, method) {
+    let intercepted = false;
+    listeners.fetch({
+      request: { url, method },
+      respondWith() { intercepted = true; }
+    });
+    return intercepted;
+  }
+  assert.equal(isIntercepted(origin + '/lapak-kue-assyifa-new/js/app.js', 'GET'), true);
+  assert.equal(isIntercepted(origin + '/lapak-kue-assyifa-new/api/private-data', 'GET'), false);
+  assert.equal(isIntercepted(origin + '/lapak-kue-assyifa-new/data.json', 'GET'), false);
+  assert.equal(isIntercepted('https://script.google.com/macros/s/test/exec', 'GET'), false);
+  assert.equal(isIntercepted(origin + '/lapak-kue-assyifa-new/index.html', 'POST'), false);
+});
+
 test('bridge supports nested HtmlService frames with exact-origin messaging', () => {
   const bridge = fs.readFileSync(path.join(root, 'gas/Bridge.html'), 'utf8');
   const parent = fs.readFileSync(path.join(root, 'frontend/js/bridge-client.js'), 'utf8');
