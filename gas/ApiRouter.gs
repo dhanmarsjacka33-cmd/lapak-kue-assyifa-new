@@ -15,8 +15,10 @@ function validateRequest_(request) {
   if (request.protocolVersion !== APP_CONFIG.PROTOCOL_VERSION) throw appError_("INVALID_REQUEST", "Versi protokol tidak didukung.");
   if (typeof request.requestId !== "string" || !/^[A-Za-z0-9-]{12,100}$/.test(request.requestId)) throw appError_("INVALID_REQUEST", "Request ID tidak valid.");
   if (typeof request.action !== "string" || request.action.length > 100) throw appError_("INVALID_REQUEST", "Nama action tidak valid.");
-  const size = JSON.stringify(request).length;
-  if (size > APP_CONFIG.MAX_REQUEST_BYTES) throw appError_("INVALID_REQUEST", "Ukuran request terlalu besar.");
+  let serialized;
+  try { serialized = JSON.stringify(request); }
+  catch (error) { throw appError_("INVALID_REQUEST", "Request tidak dapat dibaca sebagai JSON."); }
+  if (serialized.length > APP_CONFIG.MAX_REQUEST_CHARS) throw appError_("INVALID_REQUEST", "Ukuran request terlalu besar.");
   if (request.payload !== undefined && (request.payload === null || typeof request.payload !== "object" || Array.isArray(request.payload))) throw appError_("INVALID_REQUEST", "Payload harus berupa object.");
   if (!API_ACTIONS[request.action]) throw appError_("INVALID_REQUEST", "Action tidak dikenal.");
 }
