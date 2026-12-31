@@ -66,7 +66,7 @@ Action `operations.recovery.list` hanya untuk Admin dan hanya membaca daftar `PR
 - Header kosong di tengah, urutan berbeda, kolom asing, atau data tanpa header menyebabkan migrasi berhenti.
 - Sheet `Sheet1` bawaan hanya dapat dipakai ulang jika benar-benar kosong. Sheet yang berisi data tidak diganti namanya.
 
-Migrasi bukan pengganti backup. Selalu buat salinan spreadsheet dan verifikasi ID database sebelum menjalankan fungsi migrasi.
+Migrasi bukan pengganti backup. Bila spreadsheet berisi data penting yang harus dipertahankan, buat dan verifikasi salinan terlebih dahulu. Bila database benar-benar kosong dari data operasional, backup bukan prasyarat migrasi. Dalam semua kondisi, verifikasi ID database dan jalankan health check read-only sebelum migrasi.
 
 ## Batas performa dan kapasitas
 

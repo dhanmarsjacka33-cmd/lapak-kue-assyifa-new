@@ -1,0 +1,312 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.resolve(__dirname, '..');
+const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8');
+
+function makeBridgeHarness() {
+  const listeners = new Map();
+  const sent = [];
+  const iframeWindow = {
+    postMessage(message, targetOrigin) {
+      sent.push({ message, targetOrigin });
+    }
+  };
+  const nestedFrame = {
+    parent: iframeWindow,
+    postMessage(message, targetOrigin) {
+      sent.push({ message, targetOrigin });
+    }
+  };
+  const iframe = { src: '', contentWindow: iframeWindow };
+  let uuid = 0;
+  const crypto = { randomUUID: () => 'bridge-request-' + (++uuid) };
+  const window = {
+    crypto,
+    setTimeout,
+    clearTimeout,
+    addEventListener(type, handler) {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type).add(handler);
+    },
+    removeEventListener(type, handler) {
+      if (listeners.has(type)) listeners.get(type).delete(handler);
+    }
+  };
+  const context = { window, crypto, URL, Promise, Map, Set, Error };
+  vm.runInNewContext(read('frontend/js/bridge-client.js'), context);
+  return {
+    Bridge: window.GasBridgeClient,
+    iframe,
+    iframeWindow,
+    nestedFrame,
+    sent,
+    dispatch(event) {
+      for (const handler of listeners.get('message') || []) handler(event);
+    },
+    listenerCount() {
+      return (listeners.get('message') || new Set()).size;
+    }
+  };
+}
+
+async function connectHarness(harness, origin = 'https://abc-script.googleusercontent.com') {
+  const bridge = new harness.Bridge({
+    url: 'https://script.google.com/macros/s/test-deployment/exec',
+    allowedOrigins: ['https://script.google.com'],
+    timeoutMs: 500,
+    iframe: harness.iframe
+  });
+  const connected = bridge.connect();
+  assert.equal(harness.iframe.src, 'https://script.google.com/macros/s/test-deployment/exec');
+  harness.dispatch({
+    source: harness.nestedFrame,
+    origin,
+    data: { protocol: 1, type: 'BRIDGE_READY' }
+  });
+  await connected;
+  return bridge;
+}
+
+function extractApiCall() {
+  const source = read('frontend/js/app.js');
+  const start = source.indexOf('  async function apiCall(');
+  const end = source.indexOf('\n  async function selectView(', start);
+  assert.ok(start >= 0 && end > start, 'apiCall function must remain present');
+  return source.slice(start, end);
+}
+
+function makeApiCallHarness(request) {
+  let nextRequestId = 0;
+  const state = {
+    api: { request },
+    sessionToken: 'session-token',
+    user: { userId: 'employee-1' },
+    pendingOperation: null,
+    mutationInFlight: null
+  };
+  const logoutButton = { disabled: false };
+  const context = {
+    state,
+    $: () => logoutButton,
+    MUTATING_ACTIONS: new Set(['auth.login', 'auth.logout', 'sales.draft.save', 'orders.create', 'operations.status.get']),
+    TRANSACTION_ACTIONS: new Set(['sales.draft.save', 'orders.create']),
+    createRequestId: () => 'request-' + (++nextRequestId),
+    persistPendingOperation: (pending) => { state.pendingOperation = pending; },
+    clearPendingOperation: () => { state.pendingOperation = null; }
+  };
+  vm.runInNewContext(extractApiCall() + '\nthis.__apiCall = apiCall;', context);
+  return { call: context.__apiCall, state, logoutButton };
+}
+
+test('bridge handshake accepts only an allowed descendant frame', async () => {
+  const harness = makeBridgeHarness();
+  const bridge = new harness.Bridge({
+    url: 'https://script.google.com/macros/s/test-deployment/exec',
+    allowedOrigins: ['https://script.google.com'],
+    timeoutMs: 500,
+    iframe: harness.iframe
+  });
+  const connected = bridge.connect();
+
+  harness.dispatch({
+    source: harness.iframeWindow,
+    origin: 'https://attacker.example',
+    data: { protocol: 1, type: 'BRIDGE_READY' }
+  });
+  assert.equal(bridge.ready, false);
+
+  harness.dispatch({
+    source: { parent: {} },
+    origin: 'https://script.google.com',
+    data: { protocol: 1, type: 'BRIDGE_READY' }
+  });
+  assert.equal(bridge.ready, false);
+
+  harness.dispatch({
+    source: harness.nestedFrame,
+    origin: 'https://abc-script.googleusercontent.com',
+    data: { protocol: 1, type: 'BRIDGE_READY' }
+  });
+  await connected;
+  assert.equal(bridge.ready, true);
+  assert.equal(bridge.bridgeOrigin, 'https://abc-script.googleusercontent.com');
+  bridge.destroy();
+});
+
+test('bridge request uses exact origin and resolves only a matching response', async () => {
+  const harness = makeBridgeHarness();
+  const bridge = await connectHarness(harness);
+  const expected = { ok: true, data: { total: 12000 } };
+  const responsePromise = bridge.request({
+    protocolVersion: 1,
+    requestId: 'app-request-12345678',
+    action: 'dashboard.summary.get',
+    payload: { businessDate: '2026-12-31' }
+  });
+
+  assert.equal(harness.sent.length, 1);
+  const sent = harness.sent[0];
+  assert.equal(sent.targetOrigin, 'https://abc-script.googleusercontent.com');
+  assert.equal(sent.message.type, 'API_REQUEST');
+  assert.equal(sent.message.request.action, 'dashboard.summary.get');
+  assert.equal(sent.message.request.requestId, 'app-request-12345678');
+
+  harness.dispatch({
+    source: harness.iframeWindow,
+    origin: 'https://abc-script.googleusercontent.com',
+    data: {
+      protocol: 1,
+      type: 'API_RESPONSE',
+      bridgeRequestId: sent.message.bridgeRequestId,
+      response: { ok: false, error: { message: 'wrong frame' } }
+    }
+  });
+  harness.dispatch({
+    source: harness.nestedFrame,
+    origin: 'https://attacker.example',
+    data: {
+      protocol: 1,
+      type: 'API_RESPONSE',
+      bridgeRequestId: sent.message.bridgeRequestId,
+      response: { ok: false, error: { message: 'wrong origin' } }
+    }
+  });
+
+  harness.dispatch({
+    source: harness.nestedFrame,
+    origin: 'https://abc-script.googleusercontent.com',
+    data: {
+      protocol: 1,
+      type: 'API_RESPONSE',
+      bridgeRequestId: sent.message.bridgeRequestId,
+      response: expected
+    }
+  });
+  assert.deepEqual(await responsePromise, expected);
+  bridge.destroy();
+});
+
+test('bridge rejects malformed requests and removes its message listener on destroy', async () => {
+  const harness = makeBridgeHarness();
+  const bridge = await connectHarness(harness);
+  await assert.rejects(
+    bridge.request({ protocolVersion: 2, requestId: 'x', action: 'bad', payload: {} }),
+    /Format request tidak valid/
+  );
+  assert.equal(harness.listenerCount(), 1);
+  bridge.destroy();
+  assert.equal(harness.listenerCount(), 0);
+});
+
+test('ApiClient builds the documented request envelope and forwards the session token', async () => {
+  let captured;
+  const bridge = { request: (envelope) => { captured = envelope; return Promise.resolve({ ok: true }); } };
+  const crypto = { randomUUID: () => 'api-request-id' };
+  const window = { APP_CONFIG: { PROTOCOL_VERSION: 1 } };
+  vm.runInNewContext(read('frontend/js/api-client.js'), { window, crypto });
+  const api = new window.ApiClient(bridge);
+  await api.request('attendance.clockIn', { outletId: 'outlet-1' }, 'session-1');
+  assert.deepEqual(JSON.parse(JSON.stringify(captured)), {
+    protocolVersion: 1,
+    requestId: 'api-request-id',
+    action: 'attendance.clockIn',
+    payload: { outletId: 'outlet-1' },
+    sessionToken: 'session-1'
+  });
+});
+
+test('frontend blocks a second transaction while the first tap is still in flight', async () => {
+  let resolveFirst;
+  let callCount = 0;
+  const harness = makeApiCallHarness(() => {
+    callCount += 1;
+    if (callCount > 1) return Promise.resolve({ ok: true, data: { saved: true } });
+    return new Promise((resolve) => { resolveFirst = resolve; });
+  });
+  const first = harness.call('sales.draft.save', { outletId: 'outlet-1' });
+  assert.equal(harness.state.mutationInFlight, 'request-1');
+
+  await assert.rejects(
+    harness.call('sales.draft.save', { outletId: 'outlet-1' }),
+    /Transaksi lain sedang disimpan/
+  );
+  assert.equal(callCount, 1);
+
+  resolveFirst({ ok: true, data: { saved: true } });
+  assert.deepEqual(await first, { saved: true });
+  assert.equal(harness.state.mutationInFlight, null);
+
+  await harness.call('sales.draft.save', { outletId: 'outlet-1' });
+  assert.equal(callCount, 2);
+  assert.equal(harness.state.mutationInFlight, null);
+});
+
+test('uncertain transaction persists a pending marker and blocks a new request ID', async () => {
+  const harness = makeApiCallHarness(async () => {
+    const error = new Error('response timeout');
+    error.uncertain = true;
+    throw error;
+  });
+  await assert.rejects(harness.call('sales.draft.save', { total: 12000 }), /response timeout/);
+  assert.equal(harness.state.mutationInFlight, null);
+  assert.equal(harness.state.pendingOperation.requestId, 'request-1');
+  assert.equal(harness.state.pendingOperation.payload.total, 12000);
+  await assert.rejects(
+    harness.call('sales.draft.save', { total: 12000 }),
+    /Transaksi sebelumnya belum jelas statusnya/
+  );
+});
+
+test('logout is disabled during a write and pending marker keeps the initiating user', async () => {
+  let rejectWrite;
+  const harness = makeApiCallHarness(() => new Promise((resolve, reject) => { rejectWrite = reject; }));
+  const write = harness.call('sales.draft.save', { total: 12000 });
+  assert.equal(harness.logoutButton.disabled, true);
+
+  // Simulate an auth-state transition while the request is still unresolved.
+  harness.state.user = null;
+  const error = new Error('response timeout');
+  error.uncertain = true;
+  rejectWrite(error);
+
+  await assert.rejects(write, /response timeout/);
+  assert.equal(harness.logoutButton.disabled, false);
+  assert.equal(harness.state.pendingOperation.userId, 'employee-1');
+});
+
+test('HTML/PWA assets preserve mobile and security foundations', () => {
+  const html = read('frontend/index.html');
+  const config = read('frontend/js/config.js');
+  const sw = read('frontend/sw.js');
+  const manifest = JSON.parse(read('frontend/manifest.webmanifest'));
+
+  assert.match(html, /<html lang="id">/);
+  assert.match(html, /name="viewport"[^>]*viewport-fit=cover/);
+  assert.match(html, /content="default-src 'self'; script-src 'self'; style-src 'self'/);
+  assert.match(html, /frame-src https:\/\/script\.google\.com/);
+  assert.match(html, /id="loginIdentifier" name="loginIdentifier"/);
+  assert.match(html, /id="connectionMessage" role="status" aria-live="polite"/);
+  assert.match(html, /<script src="\.\/js\/config\.js" defer><\/script>[\s\S]*<script src="\.\/js\/app\.js" defer><\/script>/);
+
+  assert.match(config, /https:\/\/script\.google\.com\/macros\/s\/.+\/exec/);
+  assert.doesNotMatch(config, /SPREADSHEET_ID|password|api[_-]?key/i);
+  assert.match(sw, /url\.origin !== self\.location\.origin/);
+  assert.match(sw, /key\.startsWith\("lapak-kue-assyifa-shell-"\)/);
+  assert.doesNotMatch(sw, /cache\.put\([^,]*api|sessionToken/i);
+
+  assert.equal(manifest.display, 'standalone');
+  assert.equal(manifest.start_url, './');
+  assert.equal(manifest.scope, './');
+  assert.equal(manifest.icons[0].type, 'image/svg+xml');
+});
+
+test('frontend CSS includes accessible focus states and mobile touch target sizing', () => {
+  const css = read('frontend/styles.css');
+  assert.match(css, /:focus-visible/);
+  assert.match(css, /\.nav-button\s*\{\s*min-height:\s*44px/);
+  assert.match(css, /prefers-reduced-motion:\s*reduce/);
+});

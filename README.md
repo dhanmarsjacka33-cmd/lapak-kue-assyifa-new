@@ -6,7 +6,7 @@ Aplikasi manajemen operasional Lapak Kue Assyifa dengan arsitektur **GitHub Page
 
 Repo ini sudah memiliki fondasi teknis, kontrak API, layanan backend, antarmuka role Admin/Karyawan, dan pemeriksaan otomatis. Ini adalah **status kode di GitHub**, bukan pernyataan bahwa aplikasi sudah siap dipakai untuk transaksi nyata.
 
-Go-live masih ditahan sampai kode disinkronkan ke proyek Apps Script yang benar, schema database diperiksa dan dimigrasikan setelah backup, serta pengujian integrasi pada deployment nyata lulus.
+Go-live masih ditahan sampai kode disinkronkan ke proyek Apps Script yang benar, schema database diperiksa dan dimigrasikan sesuai kondisi database (backup wajib bila ada data penting; tidak menjadi prasyarat bila database benar-benar kosong), serta pengujian integrasi pada deployment nyata lulus.
 
 Ringkasan teknis saat ini:
 
@@ -81,4 +81,4 @@ Lolos CI tidak menggantikan pengujian Google Apps Script, Google Sheets, Chrome 
 
 ## Larangan sebelum release gate lulus
 
-Jangan mencatat transaksi produksi, jangan menjalankan migrasi pada spreadsheet tanpa backup, dan jangan menganggap perubahan di GitHub otomatis memperbarui proyek Apps Script. Ikuti `docs/deployment.md` dan `docs/release-checklist.md` sebelum aktivasi.
+Jangan mencatat transaksi produksi, jangan menjalankan migrasi sebelum health check read-only dan preflight dipahami (buat backup bila ada data penting), dan jangan menganggap perubahan di GitHub otomatis memperbarui proyek Apps Script. Ikuti `docs/deployment.md` dan `docs/release-checklist.md` sebelum aktivasi.

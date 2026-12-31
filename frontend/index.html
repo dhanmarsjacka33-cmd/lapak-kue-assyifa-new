@@ -20,7 +20,7 @@
         <strong>Lapak Kue Assyifa</strong>
         <span>Manajemen lapak kue pagi</span>
       </div>
-      <span class="connection-pill" id="connectionStatus">Belum terhubung</span>
+      <span class="connection-pill" id="connectionStatus" role="status" aria-live="polite">Belum terhubung</span>
     </header>
 
     <section class="hero" id="heroSection">
@@ -34,7 +34,7 @@
         <div><p class="eyebrow">KONEKSI APLIKASI</p><h2>Hubungkan ke server</h2></div>
         <span class="status-dot" id="connectionDot"></span>
       </div>
-      <p class="muted" id="connectionMessage">Aplikasi perlu terhubung ke server sebelum digunakan.</p>
+      <p class="muted" id="connectionMessage" role="status" aria-live="polite">Aplikasi perlu terhubung ke server sebelum digunakan.</p>
       <button class="button button-primary" id="connectButton" type="button">Hubungkan aplikasi</button>
     </section>
 
@@ -44,7 +44,7 @@
       </div>
       <form id="loginForm" autocomplete="on">
         <label for="loginIdentifier">Email atau username</label>
-        <input id="loginIdentifier" name="username" type="text" autocomplete="username" required maxlength="120" placeholder="Masukkan email atau username">
+        <input id="loginIdentifier" name="loginIdentifier" type="text" autocomplete="username" required maxlength="120" placeholder="Masukkan email atau username">
         <label for="loginPassword">Password</label>
         <input id="loginPassword" name="password" type="password" autocomplete="current-password" required minlength="10" placeholder="Masukkan password">
         <p class="form-error" id="loginError" role="alert"></p>
