@@ -63,7 +63,7 @@ function createSheet(name, initialRows) {
     },
     setFrozenRows() {},
     autoResizeColumns() {},
-    snapshot() { return cells.map((row) => row.slice()); },
+    snapshot() { const width = this.getLastColumn(); return cells.map((row) => Array.from({ length: width }, (_, index) => row[index] ?? '')); },
     getWriteCount() { return writeCount; }
   };
 }
@@ -142,6 +142,7 @@ function createJournalHarness(initialRows) {
       releaseLock: () => { lockState.released += 1; }
     }) },
     sha256Hex_: (value) => crypto.createHash('sha256').update(String(value)).digest('hex'),
+    canonicalJson_: (value) => JSON.stringify(value),
     serverTimeIso_: () => '2026-12-31T12:00:00+07:00',
     appError_: (code, message, retryable) => Object.assign(new Error(message), { appCode: code, retryable: Boolean(retryable) }),
     dbFindOne_: (table, predicate) => (rows[table] || []).find(predicate) || null,
@@ -310,7 +311,7 @@ test('origin allowlist refuses an empty or insecure configuration', () => {
       appError_: (code, message) => Object.assign(new Error(message), { appCode: code })
     };
     vm.runInNewContext(source, context);
-    return context.appOrigins();
+    return JSON.parse(JSON.stringify(context.appOrigins_()));
   }
   assert.throws(() => loadOrigins(''), (error) => error.appCode === 'CONFIG_ERROR');
   assert.throws(() => loadOrigins('http://example.com'), (error) => error.appCode === 'CONFIG_ERROR');
