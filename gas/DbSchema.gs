@@ -1,6 +1,6 @@
 // Generated from contracts/db-schema-v1.json. Do not edit columns manually.
 const DB_SCHEMA = {
-  "version": "1.2.4",
+  "version": "1.2.5",
   "source": "Blueprint_Database_Lapak_Kue_Pagi_v1.xlsx",
   "tables": [
     {
@@ -1108,7 +1108,7 @@ const DB_SCHEMA = {
         {
           "name": "outlet_day_id",
           "type": "ID",
-          "required": true,
+          "required": false,
           "definition": "FK OutletDays."
         },
         {
