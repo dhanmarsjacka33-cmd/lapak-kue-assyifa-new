@@ -12,6 +12,63 @@
     master: { outlets: [], employees: [], products: [], suppliers: [], agreements: [] }
   };
 
+  const MUTATING_ACTIONS = new Set(["auth.login","auth.logout","auth.changePassword","outlets.save","employees.save","employees.disable","products.save","products.archive","suppliers.save","suppliers.archive","agreements.save","agreements.deactivate","attendance.clockIn","attendance.clockOut","stock.plan.save","stock.receive","stock.damage.record","sales.draft.save","dailyReport.stockDisposition.save","dailyReport.submit","dailyReport.approve","dailyReport.reject","expenseCategories.save","expenses.create","supplierPayments.create","cash.movement.create","cashAdvance.request","cashAdvance.decide","cashAdvance.disburse","earnings.adjust","earnings.withdrawal.request","earnings.withdrawal.pay","earnings.withdrawal.reject","orders.create","orders.status.update","orders.cancel"]);
+  const PENDING_OPERATION_KEY_PREFIX = "lapak.pendingOperation.";
+
+  function pendingOperationStorageKey(userId) {
+    return PENDING_OPERATION_KEY_PREFIX + encodeURIComponent(String(userId || "unknown"));
+  }
+
+  function persistPendingOperation(pending) {
+    state.pendingOperation = pending;
+    if (!pending || !pending.userId) return;
+    try {
+      // Persist only a non-sensitive lookup marker, never payload/customer/financial data.
+      localStorage.setItem(pendingOperationStorageKey(pending.userId), JSON.stringify({
+        requestId: pending.requestId,
+        action: pending.action,
+        userId: pending.userId,
+        createdAt: pending.createdAt || new Date().toISOString()
+      }));
+    } catch (error) {
+      console.warn("Pending transaction marker could not be persisted", error);
+    }
+  }
+
+  function clearPendingOperation() {
+    const pending = state.pendingOperation;
+    if (pending && pending.userId) {
+      try { localStorage.removeItem(pendingOperationStorageKey(pending.userId)); }
+      catch (error) { console.warn("Pending transaction marker could not be cleared", error); }
+    }
+    state.pendingOperation = null;
+  }
+
+  function restorePendingOperation(userId) {
+    try {
+      const raw = localStorage.getItem(pendingOperationStorageKey(userId));
+      if (!raw) return null;
+      const marker = JSON.parse(raw);
+      if (!marker || marker.userId !== String(userId) ||
+          typeof marker.requestId !== "string" || !/^[A-Za-z0-9-]{12,100}$/.test(marker.requestId) ||
+          typeof marker.action !== "string" || !MUTATING_ACTIONS.has(marker.action)) {
+        localStorage.removeItem(pendingOperationStorageKey(userId));
+        return null;
+      }
+      return {
+        requestId: marker.requestId,
+        action: marker.action,
+        userId: String(userId),
+        createdAt: String(marker.createdAt || ""),
+        payload: null,
+        restored: true
+      };
+    } catch (error) {
+      console.warn("Pending transaction marker could not be restored", error);
+      return null;
+    }
+  }
+
   const VIEW_META = {
     outlets: { title: "Daftar Lapak", description: "Atur lokasi lapak dan dompet kas fisik masing-masing.", add: "Tambah Lapak", action: "outlets.list", key: "outlets" },
     employees: { title: "Daftar Karyawan", description: "Kelola profil, akun login, penugasan lapak, dan tarif harian.", add: "Tambah Karyawan", action: "employees.list", key: "employees" },
@@ -42,6 +99,7 @@
 
   function showDashboard(data) {
     state.user = data.user;
+    state.pendingOperation = restorePendingOperation(state.user.userId);
     state.outlets = data.outlets || [];
     $("#connectionPanel").classList.add("hidden");
     $("#loginPanel").classList.add("hidden");
@@ -114,6 +172,14 @@
 
   async function apiCall(action, payload, suppliedRequestId) {
     const requestId = suppliedRequestId || createRequestId();
+    const pending = state.pendingOperation;
+    const isSamePendingRetry = pending && action === pending.action && requestId === pending.requestId;
+    if (pending && MUTATING_ACTIONS.has(action) && action !== "auth.logout" &&
+        action !== "operations.status.get" && !isSamePendingRetry) {
+      const blocked = new Error("Transaksi sebelumnya belum jelas statusnya. Periksa status terlebih dahulu sebelum mencatat transaksi baru.");
+      blocked.appCode = "PENDING_OPERATION_UNRESOLVED";
+      throw blocked;
+    }
     try {
       const response = await state.api.request(action, payload || {}, state.sessionToken, requestId);
       if (!response.ok) {
@@ -126,12 +192,16 @@
       if (state.pendingOperation &&
           state.pendingOperation.action === action &&
           state.pendingOperation.requestId === requestId) {
-        state.pendingOperation = null;
+        clearPendingOperation();
       }
       return response.data || {};
     } catch (error) {
       if (error.uncertain) {
-        state.pendingOperation = { requestId: requestId, action: action, payload: payload || {} };
+        persistPendingOperation({
+          requestId: requestId, action: action, payload: payload || {},
+          userId: state.user ? String(state.user.userId) : "",
+          createdAt: new Date().toISOString()
+        });
       }
       throw error;
     }
@@ -425,8 +495,10 @@
   }
 
   function pendingOperationHtml() {
-    return state.pendingOperation ? '<div class="callout">Respons server terlambat. Status transaksi belum pasti. <button class="small-button" type="button" data-action="check-pending">Periksa status penyimpanan</button>' +
-      '<button class="small-button" type="button" data-action="retry-pending">Ulangi transaksi yang sama</button></div>' : "";
+    if (!state.pendingOperation) return "";
+    return '<div class="callout">Respons server terlambat. Status transaksi belum pasti. <button class="small-button" type="button" data-action="check-pending">Periksa status penyimpanan</button>' +
+      (state.pendingOperation.payload ? '<button class="small-button" type="button" data-action="retry-pending">Ulangi transaksi yang sama</button>' : '') +
+      '</div>';
   }
 
   async function checkPendingOperation() {
@@ -434,7 +506,7 @@
     const pending = state.pendingOperation;
     const status = await apiCall("operations.status.get", { requestId: pending.requestId });
     if (status.status === "COMMITTED") {
-      state.pendingOperation = null;
+      clearPendingOperation();
       return { committed: true, result: status.result };
     }
     if (status.status === "NOT_FOUND") {
@@ -444,6 +516,7 @@
       return { committed: false, pending: true };
     }
     if (status.status === "FAILED_VALIDATION") {
+      clearPendingOperation();
       return { committed: false, validationFailed: true };
     }
     return { committed: false, needsAdminReview: true, status: status.status };
@@ -457,6 +530,11 @@
       renderSuccess("Transaksi sudah tersimpan. ID: " + pending.requestId);
       state.pendingOperation = null;
       await showAppView(state.activeAppView);
+      return;
+    }
+    if (status && status.safeToRetry && !pending.payload) {
+      clearPendingOperation();
+      renderError("Server memastikan transaksi belum tercatat. Isi kembali formulir lalu simpan sebagai transaksi baru.");
       return;
     }
     if (status && status.safeToRetry) {
@@ -1473,8 +1551,13 @@
       try {
         const status = await checkPendingOperation();
         if (status && status.committed) renderSuccess("Transaksi sudah tersimpan di server.");
+        else if (status && status.safeToRetry && state.pendingOperation && !state.pendingOperation.payload) {
+          clearPendingOperation();
+          renderError("Server memastikan transaksi belum tercatat. Isi kembali formulir lalu simpan sebagai transaksi baru.");
+        }
         else if (status && status.safeToRetry) renderError("Transaksi belum ditemukan. Anda dapat mengulangi tindakan yang sama dengan ID yang aman.");
         else if (status && status.pending) renderError("Transaksi masih diproses. Jangan kirim ulang.");
+        else if (status && status.validationFailed) renderError("Transaksi ditolak sebelum data ditulis. Perbaiki isian lalu simpan kembali.");
         else renderError("Transaksi memerlukan pemeriksaan Admin.");
       } catch (error) { renderError(error.message); }
     }
