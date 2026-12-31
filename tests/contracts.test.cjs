@@ -227,9 +227,15 @@ test('service worker caches only explicit PWA shell assets and preserves unrelat
     clients: { claim: () => Promise.resolve() },
     skipWaiting: () => Promise.resolve()
   };
+  const shellCache = {
+    addAll: () => Promise.resolve(),
+    put: () => Promise.resolve(),
+    match: () => Promise.resolve({ cached: true })
+  };
   vm.runInNewContext(source, {
-    self, URL, Promise,
+    self, URL, Promise, Response: { error: () => ({ error: true }) },
     caches: {
+      open: () => Promise.resolve(shellCache),
       match: () => Promise.resolve({ cached: true }),
       keys: () => Promise.resolve([
         'lapak-kue-assyifa-shell-v0.4.0',
@@ -239,7 +245,7 @@ test('service worker caches only explicit PWA shell assets and preserves unrelat
       ]),
       delete: (key) => { deletedCaches.push(key); return Promise.resolve(true); }
     },
-    fetch() { throw new Error('Network fetch should not be needed for this allowlist test'); }
+    fetch: () => Promise.resolve({ ok: true, type: 'basic', clone: () => ({ cachedCopy: true }) })
   });
 
   function isIntercepted(url, method) {
@@ -263,6 +269,58 @@ test('service worker caches only explicit PWA shell assets and preserves unrelat
     'lapak-kue-assyifa-shell-v0.4.0',
     'lapak-kue-assyifa-shell-v0.5.1'
   ]);
+});
+
+test('service worker refreshes shell assets from network and falls back to its own cache offline', async () => {
+  const source = fs.readFileSync(path.join(root, 'frontend/sw.js'), 'utf8');
+  const listeners = {};
+  const origin = 'https://dhanmarsjacka33-cmd.github.io';
+  const oldCached = { version: 'cached-old' };
+  const latestNetwork = { version: 'network-latest' };
+  let cached = oldCached;
+  let networkOnline = true;
+  let networkCalls = 0;
+  let cacheWrites = 0;
+  const shellCache = {
+    put: async (request, response) => { cacheWrites += 1; cached = response; },
+    match: async () => cached
+  };
+  const self = {
+    location: { href: origin + '/lapak-kue-assyifa-new/sw.js', origin },
+    addEventListener: (name, handler) => { listeners[name] = handler; },
+    clients: { claim: () => Promise.resolve() },
+    skipWaiting: () => Promise.resolve()
+  };
+  vm.runInNewContext(source, {
+    self, URL, Promise, Response: { error: () => ({ error: true }) },
+    caches: { open: async () => shellCache },
+    fetch: async () => {
+      networkCalls += 1;
+      if (!networkOnline) throw new Error('offline');
+      return { ok: true, type: 'basic', clone: () => latestNetwork, version: 'network-latest' };
+    }
+  });
+
+  async function request(url) {
+    let responsePromise;
+    const event = {
+      request: { url, method: 'GET' },
+      respondWith(promise) { responsePromise = promise; }
+    };
+    listeners.fetch(event);
+    assert.ok(responsePromise, 'explicit shell request must be intercepted');
+    return responsePromise;
+  }
+
+  const onlineResponse = await request(origin + '/lapak-kue-assyifa-new/js/app.js');
+  assert.equal(onlineResponse.version, 'network-latest');
+  assert.equal(networkCalls, 1);
+  assert.equal(cacheWrites, 1);
+
+  networkOnline = false;
+  const offlineResponse = await request(origin + '/lapak-kue-assyifa-new/js/app.js');
+  assert.equal(offlineResponse.version, 'network-latest');
+  assert.equal(networkCalls, 2);
 });
 
 test('bridge supports nested HtmlService frames with exact-origin messaging', () => {
