@@ -551,13 +551,17 @@
     root.innerHTML = moduleHeader("Dashboard seluruh lapak", "Ringkasan tanggal " + formatDate(state.businessDate)) +
       '<div class="module-grid">' +
       '<div class="metric"><small>Lapak aktif</small><strong>' + outlets.length + '</strong></div>' +
-      '<div class="metric"><small>Total penjualan tercatat</small><strong>' + money(sales) + '</strong></div>' +
+      '<div class="metric"><small>Total penjualan tercatat</small><strong>' + money(data.totals && data.totals.grossSales || sales) + '</strong></div>' +
       '<div class="metric"><small>Stok tersedia</small><strong>' + stock + ' pcs</strong></div>' +
-      '<div class="metric"><small>Laporan menunggu</small><strong>' + Number(data.pendingReports || 0) + '</strong></div></div>' +
+      '<div class="metric"><small>Laporan menunggu</small><strong>' + Number(data.pendingReports || 0) + '</strong></div>' +
+      '<div class="metric"><small>Modal Beli Putus</small><strong>' + money(data.totals && data.totals.buyPutusCapitalCost || 0) + '</strong></div>' +
+      '<div class="metric"><small>Hak supplier</small><strong>' + money(data.totals && data.totals.supplierRights || 0) + '</strong></div>' +
+      '<div class="metric"><small>Pengeluaran</small><strong>' + money(data.totals && data.totals.operationalExpenses || 0) + '</strong></div>' +
+      '<div class="metric"><small>Estimasi laba operasional</small><strong>' + money(data.totals && data.totals.operatingProfit || 0) + '</strong></div></div>' +
       '<div class="module-card"><h4>Status per lapak</h4><div class="data-list">' +
       (outlets.length ? outlets.map((item) => '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(item.outletName) +
         '</strong><small>' + escapeHtml(item.dayStatus) + ' · ' + Number(item.stockUnits || 0) + ' unit stok · Kas fisik ' + money(item.physicalWallet) +
-        '</small></div><div><strong>' + money(item.grossSales) + '</strong><small>Penjualan</small></div></div>').join("") :
+        '</small></div><div><strong>' + money(item.profit && item.profit.operatingProfit || 0) + '</strong><small>Estimasi laba</small><small>Penjualan ' + money(item.grossSales) + '</small></div></div>').join("") :
         '<div class="empty-state">Belum ada lapak aktif. Tambahkan lapak melalui Master Data.</div>') +
       '</div></div>' + moduleMessageHtml();
   }
