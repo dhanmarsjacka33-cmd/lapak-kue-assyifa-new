@@ -223,7 +223,7 @@ function masterEmployeesSave_(context, payload, request) {
         patch.password_salt = newCredentials.salt;
       }
       dbUpdateByKey_("Users", "user_id", employeeUser.user_id, patch);
-      if (!active) {
+      if (!active || initialPassword) {
         const now = serverTimeIso_();
         dbReadObjects_("UserSessions").filter(function (row) { return String(row.user_id) === String(employeeUser.user_id) && !row.revoked_at; }).forEach(function (row) {
           dbUpdateByKey_("UserSessions", "session_id", row.session_id, { revoked_at: now });
