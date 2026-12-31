@@ -38,7 +38,7 @@ Satu Google Spreadsheet pusat
        └── 38 tabel / 382 kolom (schema 1.2.5)
 ```
 
-Frontend hanya menyimpan konfigurasi publik dan token sesi pada perangkat. Token mentah tidak disimpan di Google Sheets; backend menyimpan hash token. Service worker hanya menangani aset statis same-origin, bukan respons API.
+Frontend hanya menyimpan konfigurasi publik dan token sesi pada perangkat. Token mentah tidak disimpan di Google Sheets; backend menyimpan hash token. Service worker memakai network-first untuk aset shell same-origin dan cache sebagai fallback offline; respons API/GAS tidak pernah disimpan.
 
 ## Direktori
 
