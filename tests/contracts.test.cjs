@@ -169,7 +169,9 @@ test('order service reserves source stock and protects supplier cancellation wit
 test('safe schema migration appends new headers without deleting data', () => {
   const migration = fs.readFileSync(path.join(root, 'gas/DbMigration.gs'), 'utf8');
   assert.ok(migration.includes('expected.slice(actual.length)'));
-  assert.ok(migration.includes('Migrasi dihentikan tanpa menghapus'));
+  assert.ok(migration.includes('Preflight all sheets first'));
+  assert.ok(migration.includes('SCHEMA_MISMATCH'));
+  assert.ok(migration.includes('SCHEMA_HEADER_MISSING'));
   assert.ok(!migration.includes('deleteSheet('));
 });
 
