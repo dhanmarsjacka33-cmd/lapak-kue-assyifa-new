@@ -5,6 +5,10 @@
   const state = {
     bridge: null, api: null, user: null, sessionToken: null, outlets: [],
     view: "outlets",
+    activeAppView: "",
+    selectedOutletId: "",
+    businessDate: "",
+    pendingOperation: null,
     master: { outlets: [], employees: [], products: [], suppliers: [], agreements: [] }
   };
 
@@ -47,13 +51,22 @@
     $("#welcomeTitle").textContent = "Halo, " + state.user.displayName;
     $("#welcomeSubtitle").textContent = state.user.role === "ADMIN" ? "Kelola master data dan operasional seluruh lapak." : "Anda hanya dapat mengakses lapak yang ditugaskan.";
     renderOutlets(state.outlets);
+    state.selectedOutletId = state.selectedOutletId || (state.outlets[0] ? state.outlets[0].outletId : "");
+    state.businessDate = state.businessDate || todayJakarta();
     if (state.user.role === "ADMIN") {
-      $("#adminWorkspace").classList.remove("hidden");
-      $("#employeeWorkspace").classList.add("hidden");
-      selectView("outlets");
-    } else {
+      $("#adminNav").classList.remove("hidden");
+      $("#employeeNav").classList.add("hidden");
       $("#adminWorkspace").classList.add("hidden");
+      $("#employeeWorkspace").classList.add("hidden");
+      $("#adminOperationalPanel").classList.add("hidden");
+      showAppView("admin-dashboard");
+    } else {
+      $("#adminNav").classList.add("hidden");
+      $("#employeeNav").classList.remove("hidden");
+      $("#adminWorkspace").classList.add("hidden");
+      $("#adminOperationalPanel").classList.add("hidden");
       $("#employeeWorkspace").classList.remove("hidden");
+      showAppView("employee-home");
     }
   }
 
@@ -161,7 +174,7 @@
         meta.textContent = (row.loginIdentifier || "Belum ada akun") + " · " + (row.outletNames || []).join(", ");
       } else if (state.view === "products") {
         title.textContent = row.name;
-        meta.textContent = row.code + " · " + row.unit + " · Harga jual " + money(row.defaultSellingPrice);
+        meta.textContent = row.code + (row.category ? " · " + row.category : "") + " · " + row.unit + " · Harga jual " + money(row.defaultSellingPrice);
       } else if (state.view === "suppliers") {
         title.textContent = row.name;
         meta.textContent = row.phone || "Nomor telepon belum diisi";
@@ -242,6 +255,7 @@
       field("Nama lapak", "name", d.outletName, "text", true, true) +
       field("Kode lapak", "code", d.outletCode, "text", false, false, "Boleh dikosongkan; kode dibuat otomatis.") +
       field("Alamat / lokasi", "address", d.address, "text", false, true) +
+      (item ? "" : field("Saldo awal dompet fisik (Rupiah)", "openingWalletAmount", "0", "number", true, true, "Uang tunai awal yang benar-benar tersedia di lapak.")) +
       checkboxField("Lapak aktif", "active", d.active !== false);
   }
 
@@ -274,6 +288,7 @@
     const d = item || {};
     $("#editorFields").innerHTML =
       field("Nama produk", "name", d.name, "text", true, true) +
+      field("Kategori", "category", d.category, "text", false, false) +
       field("Satuan", "unit", d.unit || "pcs", "text", true, false) +
       field("Harga jual default (Rupiah)", "defaultSellingPrice", d.defaultSellingPrice, "number", true, false) +
       checkboxField("Produk aktif", "active", d.active !== false, true);
@@ -300,7 +315,7 @@
       selectField("Penanggung jawab pembayaran supplier", "paymentResponsible", [{ value: "OWNER", label: "Pemilik / pusat" }, { value: "OUTLET", label: "Lapak / karyawan" }], d.paymentResponsible || (d.procurementType === "BUY_PUTUS" ? "OWNER" : "OUTLET"), true, false) +
       field("Modal beli per unit (Rupiah)", "purchaseCost", d.purchaseCost, "number", false, false) +
       field("Hak supplier per unit terjual (Rupiah)", "supplierEntitlement", d.supplierEntitlement, "number", false, false) +
-      selectField("Kebijakan default sisa", "leftoverPolicy", [{ value: "CARRY_ALLOWED", label: "Boleh dibawa; keputusan tetap oleh Admin" }, { value: "EXPIRE_AT_CLOSE", label: "Tidak dibawa ke hari berikutnya" }], d.leftoverPolicy || "CARRY_ALLOWED", true, true) +
+      selectField("Kebijakan default sisa", "leftoverPolicy", [{ value: "CARRY_ALLOWED", label: "Boleh dibawa; kebijakan Admin" }, { value: "EXPIRE_AT_CLOSE", label: "Wajib dikembalikan saat tutup" }], d.leftoverPolicy || (d.procurementType === "BUY_PUTUS" ? "EXPIRE_AT_CLOSE" : "CARRY_ALLOWED"), true, true) +
       field("Mulai berlaku", "effectiveFrom", d.effectiveFrom || new Date().toISOString().slice(0, 10), "date", true, false) +
       '<p class="form-hint full">Beli Putus dibayar pemilik dan tidak membuat utang supplier. Titip Jual mencatat hak supplier per unit terjual. Stok sisa dan kerusakan akan dicatat per sumber stok.</p>';
   }
@@ -427,7 +442,7 @@
       let action, payload;
       if (state.view === "outlets") {
         action = "outlets.save";
-        payload = { outletId: entityId || undefined, name: get("name"), code: get("code"), address: get("address"), active: checked("active") };
+        payload = { outletId: entityId || undefined, name: get("name"), code: get("code"), address: get("address"), openingWalletAmount: get("openingWalletAmount") || "0", active: checked("active") };
       } else if (state.view === "employees") {
         action = "employees.save";
         const outletIds = formData.getAll("outletIds").map(String);
@@ -444,7 +459,7 @@
         };
       } else if (state.view === "products") {
         action = "products.save";
-        payload = { productId: entityId || undefined, name: get("name"), unit: get("unit"), defaultSellingPrice: get("defaultSellingPrice"), active: checked("active") };
+        payload = { productId: entityId || undefined, name: get("name"), category: get("category"), unit: get("unit"), defaultSellingPrice: get("defaultSellingPrice"), active: checked("active") };
       } else if (state.view === "suppliers") {
         action = "suppliers.save";
         payload = { supplierId: entityId || undefined, name: get("name"), phone: get("phone"), address: get("address"), supplierType: get("supplierType"), active: checked("active") };
