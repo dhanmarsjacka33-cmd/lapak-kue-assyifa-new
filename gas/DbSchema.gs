@@ -1,6 +1,6 @@
 // Generated from contracts/db-schema-v1.json. Do not edit columns manually.
 const DB_SCHEMA = {
-  "version": "1.2.3",
+  "version": "1.2.4",
   "source": "Blueprint_Database_Lapak_Kue_Pagi_v1.xlsx",
   "tables": [
     {
@@ -1755,6 +1755,12 @@ const DB_SCHEMA = {
           "type": "INTEGER",
           "required": false,
           "definition": "Total nilai pesanan berdasarkan snapshot harga produk."
+        },
+        {
+          "name": "outlet_day_id",
+          "type": "ID",
+          "required": false,
+          "definition": "Hari operasional lapak ketika pesanan dibuat."
         }
       ]
     },
