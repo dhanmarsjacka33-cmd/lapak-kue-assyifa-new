@@ -355,6 +355,24 @@ test('a request waiting for the write lock is rejected after its session is revo
   assert.equal(harness.rows.Records, undefined);
 });
 
+test('employee authentication gate rejects inactive employment even when the user row is active', () => {
+  let employmentStatus = 'ACTIVE';
+  const employee = { employee_id: 'employee-auth', employment_status: employmentStatus };
+  const context = {
+    dbFindOne_: (table, predicate) => table === 'Employees' ? (predicate(employee) ? employee : null) : null,
+    dbFindFreshOne_: (table, predicate) => table === 'Employees' ? (predicate(employee) ? employee : null) : null
+  };
+  vm.runInNewContext(readSource('gas/AuthService.gs'), context);
+  const user = { user_id: 'user-auth', role: 'EMPLOYEE', employee_id: 'employee-auth', is_active: true };
+
+  assert.equal(context.authEmployeeIsActive_(user, false), true);
+  assert.equal(context.authEmployeeIsActive_(user, true), true);
+  employee.employment_status = 'INACTIVE';
+  assert.equal(context.authEmployeeIsActive_(user, false), false);
+  assert.equal(context.authEmployeeIsActive_(user, true), false);
+  assert.equal(context.authEmployeeIsActive_({ role: 'ADMIN' }, true), true);
+});
+
 test('employee outlet access requires both active employment and active assignment', () => {
   let employmentStatus = 'ACTIVE';
   const accessRows = [{
