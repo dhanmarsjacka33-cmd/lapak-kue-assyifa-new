@@ -75,8 +75,22 @@ function runIdempotentWrite_(request, user, writer) {
       if (!committed) throw appError_("JOURNAL_COMMIT_FAILED", "Penanda transaksi selesai gagal disimpan. Status transaksi perlu diperiksa Admin.", true);
       return result;
     } catch (error) {
-      const status = tracker.writeStarted ? "FAILED_RECOVERY" : "FAILED_VALIDATION";
-      dbUpdateByKey_("RequestIdempotency", "request_id", requestId, { status: status, completed_at: serverTimeIso_() });
+      const uncertain = tracker.writeStarted || (error && error.appCode === "JOURNAL_COMMIT_FAILED");
+      const status = uncertain ? "FAILED_RECOVERY" : "FAILED_VALIDATION";
+      try {
+        dbUpdateByKey_("RequestIdempotency", "request_id", requestId, {
+          status: status, completed_at: serverTimeIso_()
+        });
+      } catch (journalError) {
+        console.error("Transaction journal status update failed", journalError);
+      }
+      if (uncertain) {
+        throw appError_(
+          "RECOVERY_REQUIRED",
+          "Sebagian perubahan mungkin sudah terjadi. Periksa status transaksi dan minta Admin memeriksa data sebelum mencoba lagi.",
+          true
+        );
+      }
       throw error;
     } finally {
       CURRENT_OPERATION_WRITE_TRACKER_ = null;
