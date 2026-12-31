@@ -15,7 +15,8 @@ function loadOperationReconciliation(fixtures) {
     capital_unit_cost_snapshot: item.unitCost,
     supplier_entitlement_snapshot: item.supplierEntitlement,
     leftover_policy_snapshot: item.leftoverPolicy,
-    qty_received: item.quantityAvailable
+    qty_received: item.quantityAvailable,
+    request_id: committedRequest
   }));
   const stockMovements = fixtures.stock.map((item) => ({
     stock_movement_id: 'receipt-move-' + item.stockReceiptId,
@@ -36,6 +37,8 @@ function loadOperationReconciliation(fixtures) {
       if (table === 'StockReceipts') return stockReceipts;
       if (table === 'StockMovements') return stockMovements;
       if (table === 'DailySalesLines') return (fixtures.lines || []).map((row) => Object.assign({ request_id: committedRequest }, row));
+      if (table === 'Products') return Object.values(fixtures.products || {});
+      if (table === 'Suppliers') return Object.values(fixtures.suppliers || {});
       return [];
     },
     mdFind_: (table, key, id) => {
@@ -106,6 +109,8 @@ test('source reconciliation blocks an incomplete count and incomplete supplier r
     products: { 'product-1': { product_id: 'product-1', product_name: 'Roti' } }
   });
   assert.equal(shortReturn.issues.some((issue) => issue.code === 'RETURN_SHORTAGE'), true);
+  assert.equal(shortReturn.sources[0].quantityReturned, 3);
+  assert.equal(shortReturn.issues.find((issue) => issue.code === 'RETURN_SHORTAGE').quantity, 2);
 });
 
 test('operating profit subtracts Beli Putus capital, supplier rights and expenses exactly once', () => {
