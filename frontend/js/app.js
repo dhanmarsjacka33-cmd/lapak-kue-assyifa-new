@@ -99,6 +99,24 @@
     $("#heroSection").classList.remove("hidden");
   }
 
+  function isSessionAuthErrorCode(code) {
+    return code === "UNAUTHENTICATED" || code === "SESSION_EXPIRED";
+  }
+
+  function handleSessionAuthError(error) {
+    if (!state.sessionToken || !error || !isSessionAuthErrorCode(error.appCode)) return false;
+    try { localStorage.removeItem("lapak.sessionToken"); }
+    catch (storageError) { console.warn("Expired session token could not be removed", storageError); }
+    state.sessionToken = null;
+    state.user = null;
+    // Do not clear a pending operation marker: the user must check its server
+    // status after logging in again before creating a new transaction.
+    $("#dashboardPanel").classList.add("hidden");
+    showLogin();
+    showError($("#loginError"), "Sesi berakhir atau telah dicabut. Silakan masuk kembali. Transaksi yang belum pasti tetap perlu diperiksa setelah login.");
+    return true;
+  }
+
   function showDashboard(data) {
     state.user = data.user;
     state.pendingOperation = restorePendingOperation(state.user.userId);
@@ -214,6 +232,7 @@
       }
       return response.data || {};
     } catch (error) {
+      handleSessionAuthError(error);
       if (error.uncertain && TRANSACTION_ACTIONS.has(action)) {
         persistPendingOperation({
           requestId: requestId, action: action, payload: payload || {},
@@ -1648,13 +1667,18 @@
     await state.bridge.connect();
     const savedToken = localStorage.getItem("lapak.sessionToken");
     if (savedToken) {
+      state.sessionToken = savedToken;
       const me = await state.api.request("auth.me", {}, savedToken);
       if (me.ok) {
-        state.sessionToken = savedToken;
         const boot = await state.api.request("app.bootstrap", {}, savedToken);
         if (boot.ok) { showDashboard(boot.data); return; }
+        const bootError = { appCode: boot.error && boot.error.code };
+        if (handleSessionAuthError(bootError)) return;
+        throw new Error(boot.error && boot.error.message || "Sesi tidak dapat dipulihkan.");
       }
-      localStorage.removeItem("lapak.sessionToken");
+      const authError = { appCode: me.error && me.error.code };
+      if (handleSessionAuthError(authError)) return;
+      throw new Error(me.error && me.error.message || "Sesi tidak dapat dipulihkan.");
     }
     showLogin();
   }
