@@ -9,7 +9,7 @@ const contract = require('../contracts/api-contract-v1.json');
 
 const tableMap = new Map(schema.tables.map((table) => [table.name, table]));
 
-test('database schema retains the 35 logical tables and 336 columns', () => {
+test('database schema retains the 38 logical tables and 382 columns', () => {
   assert.equal(schema.tables.length, 38);
   const columns = schema.tables.reduce((sum, table) => sum + table.columns.length, 0);
   assert.equal(columns, 382);
@@ -35,7 +35,7 @@ test('all sheets have unique column names and known key tables', () => {
   }
 });
 
-test('API contract has 49 unique actions and reserved order phase stays separate', () => {
+test('API contract has 58 unique actions and reserved order phase stays separate', () => {
   assert.equal(contract.actions.length, 58);
   assert.equal(new Set(contract.actions.map((action) => action.action)).size, 58);
   assert.ok(contract.reservedPhaseTwoActions.some((action) => action.action === 'orders.create'));
@@ -154,11 +154,13 @@ test('API actions, contract and router are synchronized', () => {
   }
 });
 
-test('order service reserves source stock and protects supplier cancellation', () => {
+test('order service reserves source stock and protects supplier cancellation without inventing payment recognition', () => {
   const service = fs.readFileSync(path.join(root, 'gas/OrderService.gs'), 'utf8');
-  for (const token of ['ORDER_RESERVED', 'ORDER_RESERVATION_RELEASE', 'ORDER_CANNOT_CANCEL', 'SUPPLIER_CONFIRMATION_REQUIRED', 'ORDER_SALE_ACCRUAL']) {
+  for (const token of ['ORDER_RESERVED', 'ORDER_RESERVATION_RELEASE', 'ORDER_CANNOT_CANCEL', 'SUPPLIER_CONFIRMATION_REQUIRED']) {
     assert.ok(service.includes(token), 'Order rule missing: ' + token);
   }
+  assert.ok(service.includes('Financial recognition for customer orders remains intentionally inactive'));
+  assert.ok(!service.includes('ORDER_SALE_ACCRUAL'));
 });
 
 test('safe schema migration appends new headers without deleting data', () => {
@@ -166,4 +168,23 @@ test('safe schema migration appends new headers without deleting data', () => {
   assert.ok(migration.includes('expected.slice(actual.length)'));
   assert.ok(migration.includes('Migrasi dihentikan tanpa menghapus'));
   assert.ok(!migration.includes('deleteSheet('));
+});
+
+test('supplier settlement allocates original payable entries and records prepayments separately', () => {
+  const finance = fs.readFileSync(path.join(root, 'gas/FinanceService.gs'), 'utf8');
+  assert.ok(finance.includes('payable_entry_id: item.entry.payable_entry_id'));
+  assert.ok(finance.includes('entry_type: "SUPPLIER_PREPAYMENT"'));
+  assert.ok(finance.includes('paidFrom === "BANK"'));
+  assert.ok(finance.includes('opEnsureMoneyAccount_(paidFrom, "")'));
+});
+
+test('employee workflows and role based frontend have matching destinations', () => {
+  const app = fs.readFileSync(path.join(root, 'frontend/js/app.js'), 'utf8');
+  const index = fs.readFileSync(path.join(root, 'frontend/index.html'), 'utf8');
+  for (const id of ['adminNav', 'employeeNav', 'adminOperationalPanel', 'employeeModuleRoot']) {
+    assert.ok(index.includes('id="' + id + '"'), 'Frontend root missing: ' + id);
+  }
+  for (const action of ['stock.plan.get', 'stock.plan.save', 'stock.receive', 'stock.damage.record', 'sales.draft.save', 'dailyReport.stockDisposition.save', 'dailyReport.submit', 'supplierPayments.create', 'expenses.create', 'cash.movement.create', 'cashAdvance.request', 'earnings.mine', 'earnings.withdrawal.request', 'orders.create', 'orders.status.update', 'orders.cancel']) {
+    assert.ok(app.includes('"' + action + '"'), 'Frontend workflow missing: ' + action);
+  }
 });
