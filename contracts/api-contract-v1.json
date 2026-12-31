@@ -170,7 +170,9 @@
         "outletId": "optional UUID",
         "name": "string",
         "code": "optional string",
-        "address": "optional string"
+        "address": "optional string",
+        "openingWalletAmount": "optional integer rupiah; applies only when creating a new outlet",
+        "active": "optional boolean; defaults to true"
       },
       "returns": "create or update an outlet and its physical wallet account"
     },
@@ -194,11 +196,14 @@
       "payload": {
         "employeeId": "optional UUID",
         "name": "string",
-        "username": "string",
+        "loginIdentifier": "string; required when creating a login account",
+        "initialPassword": "optional string; required for a new employee account; supplying it during update resets the password and revokes sessions",
+        "phone": "optional string",
+        "startDate": "optional YYYY-MM-DD",
+        "notes": "optional string",
         "active": "boolean",
-        "outletIds": "UUID[]",
-        "payRates": "configuration object",
-        "expectedVersion": "optional integer"
+        "outletIds": "UUID[]; at least one active outlet when employee is active",
+        "payRates": "array of { outletId: UUID, fullDayRate: integer rupiah, halfDayRate: integer rupiah }; each item applies from the current business date"
       },
       "returns": "saved employee summary"
     },
@@ -236,10 +241,10 @@
       "payload": {
         "productId": "optional UUID",
         "name": "string",
+        "category": "optional string",
         "unit": "string",
         "defaultSellingPrice": "integer rupiah",
-        "active": "boolean",
-        "expectedVersion": "optional integer"
+        "active": "optional boolean; defaults to true"
       },
       "returns": "saved product"
     },
@@ -277,8 +282,9 @@
         "supplierId": "optional UUID",
         "name": "string",
         "phone": "optional string",
-        "notes": "optional string",
-        "active": "boolean"
+        "address": "optional string",
+        "supplierType": "optional EXTERNAL|OWNER_REFERENCE; defaults to EXTERNAL",
+        "active": "optional boolean; defaults to true"
       },
       "returns": "saved supplier"
     },
@@ -314,16 +320,14 @@
       ],
       "mutating": true,
       "payload": {
-        "agreementId": "optional UUID",
+        "agreementId": "optional UUID; creates a new version of the agreement",
         "productId": "UUID",
-        "supplierId": "optional UUID",
-        "procurementType": "BUY_PUTUS|CONSIGNMENT",
-        "purchaseCost": "integer rupiah or null",
-        "supplierEntitlement": "integer rupiah or formula key",
-        "leftoverPolicy": "ADMIN_DECIDES|CARRY_ALLOWED|RETURN_TO_SUPPLIER|WRITE_OFF",
+        "supplierId": "optional UUID; required for TITIP_JUAL",
+        "procurementType": "BUY_PUTUS|TITIP_JUAL; CONSIGNMENT is accepted as a legacy alias for TITIP_JUAL",
+        "purchaseCost": "integer rupiah; required and positive for BUY_PUTUS",
+        "supplierEntitlement": "integer rupiah per unit; used for TITIP_JUAL",
+        "leftoverPolicy": "CARRY_ALLOWED|EXPIRE_AT_CLOSE; BUY_PUTUS is forced to EXPIRE_AT_CLOSE",
         "effectiveFrom": "YYYY-MM-DD",
-        "effectiveTo": "optional YYYY-MM-DD",
-        "expectedVersion": "optional integer",
         "paymentResponsible": "OWNER|OUTLET; BUY_PUTUS is always OWNER"
       },
       "returns": "saved agreement"
