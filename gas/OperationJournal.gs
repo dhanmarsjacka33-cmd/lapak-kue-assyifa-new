@@ -19,7 +19,10 @@ function runIdempotentWrite_(request, user, writer) {
       if (String(journalRecord.user_id) !== String(user.user_id) || String(journalRecord.action) !== String(request.action) || String(journalRecord.payload_hash) !== payloadHash) {
         throw appError_("IDEMPOTENCY_CONFLICT", "ID request sudah pernah digunakan untuk data yang berbeda.");
       }
-      if (journalRecord.status === "COMMITTED") return JSON.parse(journalRecord.result_json || "{}");
+      if (journalRecord.status === "COMMITTED") {
+        try { return JSON.parse(journalRecord.result_json || "{}"); }
+        catch (error) { throw appError_("JOURNAL_RESULT_CORRUPT", "Hasil transaksi tersimpan tidak dapat dibaca. Periksa journal sebelum melanjutkan."); }
+      }
       if (journalRecord.status === "PREPARED") throw appError_("REQUEST_IN_PROGRESS", "Transaksi masih diproses. Periksa kembali sebelum mengirim ulang.", true);
       if (journalRecord.status === "FAILED_VALIDATION") throw appError_("REQUEST_REJECTED", "Permintaan sebelumnya ditolak sebelum data ditulis. Perbaiki formulir dan kirim sebagai transaksi baru.");
       throw appError_("RECOVERY_REQUIRED", "Transaksi sebelumnya memerlukan pemeriksaan Admin.");
@@ -35,9 +38,10 @@ function runIdempotentWrite_(request, user, writer) {
     CURRENT_OPERATION_WRITE_TRACKER_ = tracker;
     try {
       const result = writer(requestId) || {};
-      dbUpdateByKey_("RequestIdempotency", "request_id", requestId, {
+      const committed = dbUpdateByKey_("RequestIdempotency", "request_id", requestId, {
         status: "COMMITTED", result_json: JSON.stringify(result), completed_at: serverTimeIso_()
       });
+      if (!committed) throw appError_("JOURNAL_COMMIT_FAILED", "Penanda transaksi selesai gagal disimpan. Status transaksi perlu diperiksa Admin.", true);
       return result;
     } catch (error) {
       const status = tracker.writeStarted ? "FAILED_RECOVERY" : "FAILED_VALIDATION";
