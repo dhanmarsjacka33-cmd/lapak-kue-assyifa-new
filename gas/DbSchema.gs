@@ -1,6 +1,6 @@
 // Generated from contracts/db-schema-v1.json. Do not edit columns manually.
 const DB_SCHEMA = {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "source": "Blueprint_Database_Lapak_Kue_Pagi_v1.xlsx",
   "tables": [
     {
@@ -1960,6 +1960,237 @@ const DB_SCHEMA = {
           "type": "TEXT",
           "required": false,
           "definition": "Label perangkat."
+        }
+      ]
+    },
+    {
+      "name": "Attendances",
+      "columns": [
+        {
+          "name": "attendance_id",
+          "type": "ID",
+          "required": true,
+          "definition": "ID absensi unik."
+        },
+        {
+          "name": "employee_id",
+          "type": "ID",
+          "required": true,
+          "definition": "FK Employees."
+        },
+        {
+          "name": "outlet_id",
+          "type": "ID",
+          "required": true,
+          "definition": "FK Outlets."
+        },
+        {
+          "name": "outlet_day_id",
+          "type": "ID",
+          "required": true,
+          "definition": "FK OutletDays."
+        },
+        {
+          "name": "business_date",
+          "type": "DATE",
+          "required": true,
+          "definition": "Tanggal kerja lokal outlet."
+        },
+        {
+          "name": "shift_type",
+          "type": "ENUM",
+          "required": true,
+          "definition": "FULL atau HALF."
+        },
+        {
+          "name": "clock_in_at",
+          "type": "DATETIME",
+          "required": true,
+          "definition": "Timestamp server saat masuk."
+        },
+        {
+          "name": "clock_out_at",
+          "type": "DATETIME",
+          "required": false,
+          "definition": "Timestamp server saat selesai."
+        },
+        {
+          "name": "status",
+          "type": "ENUM",
+          "required": true,
+          "definition": "OPEN atau COMPLETED."
+        },
+        {
+          "name": "note",
+          "type": "TEXT",
+          "required": false,
+          "definition": "Catatan absensi."
+        },
+        {
+          "name": "request_id",
+          "type": "TEXT",
+          "required": true,
+          "definition": "ID operasi idempoten saat absensi masuk."
+        }
+      ]
+    },
+    {
+      "name": "CashAdvanceRequests",
+      "columns": [
+        {
+          "name": "advance_request_id",
+          "type": "ID",
+          "required": true,
+          "definition": "ID permintaan kasbon."
+        },
+        {
+          "name": "employee_id",
+          "type": "ID",
+          "required": true,
+          "definition": "Karyawan pemohon."
+        },
+        {
+          "name": "amount_requested",
+          "type": "INTEGER",
+          "required": true,
+          "definition": "Nominal yang diminta dalam rupiah."
+        },
+        {
+          "name": "amount_approved",
+          "type": "INTEGER",
+          "required": false,
+          "definition": "Nominal yang disetujui Admin."
+        },
+        {
+          "name": "need_date",
+          "type": "DATE",
+          "required": true,
+          "definition": "Tanggal kebutuhan kasbon."
+        },
+        {
+          "name": "note",
+          "type": "TEXT",
+          "required": false,
+          "definition": "Alasan atau catatan."
+        },
+        {
+          "name": "status",
+          "type": "ENUM",
+          "required": true,
+          "definition": "PENDING, APPROVED, REJECTED, DISBURSED."
+        },
+        {
+          "name": "decided_by",
+          "type": "ID",
+          "required": false,
+          "definition": "Admin pemutus."
+        },
+        {
+          "name": "decided_at",
+          "type": "DATETIME",
+          "required": false,
+          "definition": "Waktu keputusan."
+        },
+        {
+          "name": "paid_from_account_id",
+          "type": "ID",
+          "required": false,
+          "definition": "Akun uang sumber pencairan."
+        },
+        {
+          "name": "money_entry_id",
+          "type": "ID",
+          "required": false,
+          "definition": "FK MoneyLedger saat dicairkan."
+        },
+        {
+          "name": "disbursed_at",
+          "type": "DATETIME",
+          "required": false,
+          "definition": "Waktu pencairan."
+        },
+        {
+          "name": "created_at",
+          "type": "DATETIME",
+          "required": true,
+          "definition": "Waktu pengajuan."
+        },
+        {
+          "name": "request_id",
+          "type": "TEXT",
+          "required": true,
+          "definition": "ID operasi idempoten."
+        }
+      ]
+    },
+    {
+      "name": "EmployeePayoutRequests",
+      "columns": [
+        {
+          "name": "payout_request_id",
+          "type": "ID",
+          "required": true,
+          "definition": "ID permintaan penarikan penghasilan."
+        },
+        {
+          "name": "employee_id",
+          "type": "ID",
+          "required": true,
+          "definition": "Karyawan pemohon."
+        },
+        {
+          "name": "amount_requested",
+          "type": "INTEGER",
+          "required": true,
+          "definition": "Nominal penarikan dalam rupiah."
+        },
+        {
+          "name": "note",
+          "type": "TEXT",
+          "required": false,
+          "definition": "Catatan pemohon."
+        },
+        {
+          "name": "status",
+          "type": "ENUM",
+          "required": true,
+          "definition": "PENDING, PAID, REJECTED."
+        },
+        {
+          "name": "requested_at",
+          "type": "DATETIME",
+          "required": true,
+          "definition": "Waktu permintaan."
+        },
+        {
+          "name": "decided_by",
+          "type": "ID",
+          "required": false,
+          "definition": "Admin pemroses."
+        },
+        {
+          "name": "decided_at",
+          "type": "DATETIME",
+          "required": false,
+          "definition": "Waktu pemrosesan."
+        },
+        {
+          "name": "payout_id",
+          "type": "ID",
+          "required": false,
+          "definition": "FK EmployeePayouts setelah dibayar."
+        },
+        {
+          "name": "created_at",
+          "type": "DATETIME",
+          "required": true,
+          "definition": "Waktu pencatatan."
+        },
+        {
+          "name": "request_id",
+          "type": "TEXT",
+          "required": true,
+          "definition": "ID operasi idempoten."
         }
       ]
     }
