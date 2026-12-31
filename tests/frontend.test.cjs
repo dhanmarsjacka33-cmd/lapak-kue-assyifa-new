@@ -222,6 +222,7 @@ test('frontend blocks a second transaction while the first tap is still in fligh
   let callCount = 0;
   const harness = makeApiCallHarness(() => {
     callCount += 1;
+    if (callCount > 1) return Promise.resolve({ ok: true, data: { saved: true } });
     return new Promise((resolve) => { resolveFirst = resolve; });
   });
   const first = harness.call('sales.draft.save', { outletId: 'outlet-1' });
