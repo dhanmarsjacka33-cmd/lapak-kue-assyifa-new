@@ -52,20 +52,20 @@ Pada Apps Script → Project Settings → Script Properties, atur:
 1. Untuk database baru, pastikan `SPREADSHEET_ID` kosong.
 2. Jalankan `setupDatabaseManually_()` dari Apps Script Editor. Fungsi membuat spreadsheet `Lapak Kue Pagi - Database` dan menyiapkan schema 1.2.5 (38 tabel/382 kolom).
 3. Isi Script Properties Admin awal.
-4. Jalankan `setupFirstAdminManually_()` satu kali. Password di-hash; properti `BOOTSTRAP_ADMIN_PASSWORD` dihapus setelah akun berhasil dibuat.
+4. Jalankan `setupFirstAdminManually_()` hanya satu kali bila belum ada akun Admin. Bila Admin sudah ada, pertahankan akun tersebut dan jangan jalankan ulang.
 5. Jangan membagikan spreadsheet database kepada akun karyawan. Akses data dilakukan melalui aplikasi.
 
-Untuk database yang telah berisi data, buat backup/copy terlebih dahulu. Baca bagian migrasi di bawah sebelum menjalankan fungsi apa pun.
+Untuk database yang telah berisi data penting, buat backup/copy terlebih dahulu. Untuk database kosong seperti kondisi yang dikonfirmasi pada proyek ini, ikuti alur inspeksi dan migrasi tanpa menjadikan backup sebagai prasyarat. Jangan menghapus akun Admin yang sudah ada. Baca bagian migrasi di bawah sebelum menjalankan fungsi apa pun.
 
 ## E. Inspeksi dan migrasi database
 
 Urutan yang benar:
 
-1. Buat salinan Google Spreadsheet database target dan pastikan backup dapat dibuka.
-2. Verifikasi `SPREADSHEET_ID` pada Script Properties mengarah ke database yang benar.
-3. Jalankan `healthCheckManually_()`. Fungsi ini **read-only**: tidak membuat sheet, tidak menambah header, dan tidak mengisi default.
-4. Jika status menunjukkan `NEEDS_MIGRATION`, periksa `missingSheets`, `missingColumns`, `headerProblems`, dan versi schema.
-5. Jalankan `dbMigrateSchemaManually_()` hanya setelah yakin target dan backup benar.
+1. Verifikasi `SPREADSHEET_ID` pada Script Properties mengarah ke database yang benar.
+2. Jalankan `healthCheckManually_()`. Fungsi ini **read-only**: tidak membuat sheet, tidak menambah header, dan tidak mengisi default.
+3. Periksa `missingSheets`, `missingColumns`, `headerProblems`, serta versi schema.
+4. Untuk database yang masih kosong dan tidak memiliki transaksi/data penting, backup tidak menjadi prasyarat migrasi. Jika ada data yang harus dipertahankan, buat backup sebelum migrasi.
+5. Bila tidak ada `headerProblems`, jalankan `dbMigrateSchemaManually_()`.
 6. Jalankan `healthCheckManually_()` lagi dan pastikan status `OK`.
 
 Migrasi melakukan preflight seluruh sheet sebelum penulisan. Migrasi hanya membuat sheet yang belum ada atau menambah kolom pada ujung schema yang cocok. Header kosong di tengah, kolom dengan urutan berbeda, kolom asing, atau data tanpa header akan menghentikan migrasi. Tidak ada prosedur otomatis yang menghapus atau menggeser data.
