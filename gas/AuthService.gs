@@ -158,7 +158,8 @@ function authLogout_(context, requestId) {
       return String(row.session_id) === String(context.session.session_id);
     });
     if (session && !session.revoked_at) {
-      dbUpdateByKey_("UserSessions", "session_id", session.session_id, { revoked_at: serverTimeIso_() });
+      const revoked = dbUpdateByKey_("UserSessions", "session_id", session.session_id, { revoked_at: serverTimeIso_() });
+      if (!revoked) throw appError_("SESSION_REVOKE_FAILED", "Sesi belum berhasil dicabut. Ulangi proses keluar.");
       try { auditLog_(context.user.user_id, "auth.logout", "User", context.user.user_id, null, null, requestId); }
       catch (auditError) { console.error("Logout audit write failed", auditError); }
     }
@@ -209,11 +210,13 @@ function authChangePassword_(context, payload, requestId) {
     dbReadFreshObjects_("UserSessions").filter(function (row) {
       return String(row.user_id) === String(context.user.user_id) && !row.revoked_at;
     }).forEach(function (row) {
-      dbUpdateByKey_("UserSessions", "session_id", row.session_id, { revoked_at: now });
+      const revoked = dbUpdateByKey_("UserSessions", "session_id", row.session_id, { revoked_at: now });
+      if (!revoked) throw appError_("SESSION_REVOKE_FAILED", "Tidak semua sesi berhasil dicabut. Password belum diubah; ulangi proses.");
     });
-    dbUpdateByKey_("Users", "user_id", context.user.user_id, {
+    const passwordSaved = dbUpdateByKey_("Users", "user_id", context.user.user_id, {
       password_salt: updated.salt, password_hash: updated.hash
     });
+    if (!passwordSaved) throw appError_("PASSWORD_UPDATE_FAILED", "Password belum berhasil disimpan. Silakan ulangi.");
     try {
       auditLog_(context.user.user_id, "auth.changePassword", "User", context.user.user_id, null, { passwordChanged: true }, requestId);
     } catch (auditError) {
