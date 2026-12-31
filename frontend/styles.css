@@ -183,3 +183,35 @@ input:focus { border-color: #ad805f; box-shadow: 0 0 0 3px #ad805f1c; }
  .data-row input,.data-row select { max-width:none; width:100%; }
  .data-row .list-actions { width:100%; }
 }
+
+
+/* Phase 2: touch, focus, and reduced-motion refinements */
+button, select, input, textarea { -webkit-tap-highlight-color: transparent; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 3px solid #b9855f;
+  outline-offset: 2px;
+}
+.app-nav, .master-tabs {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-inline: contain;
+  scroll-padding-inline: 12px;
+}
+.nav-button { min-height: 44px; }
+.tab-button { min-height: 42px; }
+.small-button { min-height: 40px; }
+.field input, .field select, .field textarea,
+.module-form input, .module-form select, .module-form textarea { min-height: 44px; }
+@media (max-width: 520px) {
+  .app-shell { width: min(100% - 20px, 760px); }
+  .panel { padding: 15px; border-radius: 17px; }
+  .module-card { scroll-margin-top: 12px; }
+  .entity-actions .small-button, .list-actions button { min-height: 42px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
