@@ -96,6 +96,19 @@ function dbUpdateByKey_(tableName, keyColumn, keyValue, patch) {
   return false;
 }
 
+function dbReadFreshObjects_(tableName) {
+  if (Object.prototype.hasOwnProperty.call(DB_RUNTIME_CACHE_.tables, tableName)) {
+    delete DB_RUNTIME_CACHE_.tables[tableName];
+  }
+  return dbReadObjects_(tableName);
+}
+
+function dbFindFreshOne_(tableName, predicate) {
+  const rows = dbReadFreshObjects_(tableName);
+  for (let i = 0; i < rows.length; i += 1) if (predicate(rows[i])) return rows[i];
+  return null;
+}
+
 function dbFindOne_(tableName, predicate) {
   const rows = dbReadObjects_(tableName);
   for (let i = 0; i < rows.length; i += 1) if (predicate(rows[i])) return rows[i];
