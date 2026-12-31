@@ -11,6 +11,7 @@
     businessDate: "",
     pendingOperation: null,
     closingWizardStep: 1,
+    stockTab: "prep",
     master: { outlets: [], employees: [], products: [], suppliers: [], agreements: [] }
   };
 
@@ -1071,10 +1072,12 @@
     const stockTabs = Array.from(root.querySelectorAll("[data-stock-tab]"));
     const stockPanels = Array.from(root.querySelectorAll("[data-stock-panel]"));
     function activateStockTab(name) {
+      state.stockTab = name;
       stockTabs.forEach((button) => button.classList.toggle("active", button.dataset.stockTab === name));
       stockPanels.forEach((panel) => panel.classList.toggle("hidden", panel.dataset.stockPanel !== name));
     }
     stockTabs.forEach((button) => button.addEventListener("click", () => activateStockTab(button.dataset.stockTab)));
+    activateStockTab(state.stockTab || "prep");
     root.querySelectorAll("[data-stock-go]").forEach((button) => button.addEventListener("click", () => activateStockTab(button.dataset.stockGo)));
 
     const rows = root.querySelector("#stockPlanRows");
@@ -1120,6 +1123,7 @@
           quantity: form.querySelector('[name="quantity"]').value,
           damageStage: "AT_OUTLET", note: form.querySelector('[name="note"]').value
         });
+        state.stockTab = "leftover";
         await renderEmployeeStock(root);
         renderSuccess("Kerusakan stok berhasil dicatat.");
       } catch (error) { renderError(error.message); }
@@ -1146,9 +1150,8 @@
           rejectedQuantity: rejected, discrepancyReason: reason, deliveryComplete: deliveryComplete,
           note: form.querySelector('[name="note"]').value
         });
-        activateStockTab("receive");
+        state.stockTab = "receive";
         await renderEmployeeStock(root);
-        activateStockTab("receive");
         renderSuccess("Penerimaan stok berhasil disimpan.");
       } catch (error) { renderError(error.message); }
     });
