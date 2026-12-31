@@ -544,7 +544,7 @@ test('a failed COMMITTED marker never returns success and becomes recovery-requi
         return { savedId: 'row-9' };
       }
     ),
-    (error) => error.appCode === 'JOURNAL_COMMIT_FAILED'
+    (error) => error.appCode === 'RECOVERY_REQUIRED' && error.retryable === true
   );
   assert.equal(harness.rows.RequestIdempotency[0].status, 'FAILED_RECOVERY');
   assert.equal(harness.rows.Records.length, 1);
