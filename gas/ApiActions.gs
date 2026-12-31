@@ -42,6 +42,7 @@ const API_ACTIONS = Object.freeze({
   "cash.movement.create": { roles: ["ADMIN", "EMPLOYEE"], mutating: true },
   "cash.summary.get": { roles: ["ADMIN", "EMPLOYEE"], mutating: false },
   "cashAdvance.request": { roles: ["EMPLOYEE"], mutating: true },
+  "payroll.requests.list": { roles: ["ADMIN"], mutating: false },
   "cashAdvance.review": { roles: ["ADMIN"], mutating: false },
   "cashAdvance.decide": { roles: ["ADMIN"], mutating: true },
   "cashAdvance.disburse": { roles: ["ADMIN"], mutating: true },
@@ -49,6 +50,7 @@ const API_ACTIONS = Object.freeze({
   "earnings.adjust": { roles: ["ADMIN"], mutating: true },
   "earnings.withdrawal.request": { roles: ["EMPLOYEE"], mutating: true },
   "earnings.withdrawal.pay": { roles: ["ADMIN"], mutating: true },
+  "earnings.withdrawal.reject": { roles: ["ADMIN"], mutating: true },
   "dashboard.summary.get": { roles: ["ADMIN", "EMPLOYEE"], mutating: false },
   "reports.daily.list": { roles: ["ADMIN"], mutating: false },
   "reports.supplier.get": { roles: ["ADMIN"], mutating: false }
