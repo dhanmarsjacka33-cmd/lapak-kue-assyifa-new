@@ -938,19 +938,14 @@
   ],
   "reservedPhaseTwoActions": [
     {
-      "action": "orders.create",
+      "action": "orders.payment.record",
       "status": "reserved",
-      "reason": "DP, payment timing, owner-supplied vs outlet-stock allocation and delivery charges require a separate order policy."
+      "reason": "DP, pelunasan, payment timing, recognition into outlet/central cash, QRIS settlement, and revenue recognition require an approved payment policy."
     },
     {
-      "action": "orders.updateStatus",
+      "action": "orders.payment.refund",
       "status": "reserved",
-      "reason": "Must enforce supplier-confirmed preparation and cancellation rules."
-    },
-    {
-      "action": "orders.cancel",
-      "status": "reserved",
-      "reason": "Cancellation must branch on supplier production status and confirmation."
+      "reason": "Refund, cancellation after payment, and reversal accounting require an approved order settlement policy."
     }
   ],
   "errorCodes": [
