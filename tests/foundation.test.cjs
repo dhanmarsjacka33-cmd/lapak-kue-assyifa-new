@@ -152,7 +152,6 @@ function createJournalHarness(initialRows) {
     }) },
     sha256Hex_: (value) => crypto.createHash('sha256').update(String(value)).digest('hex'),
     canonicalJson_: (value) => JSON.stringify(value),
-    canonicalJson_: (value) => JSON.stringify(value),
     serverTimeIso_: () => '2026-12-31T12:00:00+07:00',
     appError_: (code, message, retryable) => Object.assign(new Error(message), { appCode: code, retryable: Boolean(retryable) }),
     dbFindOne_: (table, predicate) => (rows[table] || []).find(predicate) || null,
@@ -301,6 +300,34 @@ test('idempotency rejects request ID reuse with a different payload or user', ()
   );
 });
 
+test('a failed COMMITTED marker never returns success and becomes recovery-required', () => {
+  const harness = createJournalHarness();
+  const originalUpdate = harness.context.dbUpdateByKey_;
+  let failCommitMarker = true;
+  harness.context.dbUpdateByKey_ = (table, key, value, patch) => {
+    if (table === 'RequestIdempotency' && patch.status === 'COMMITTED' && failCommitMarker) {
+      failCommitMarker = false;
+      return false;
+    }
+    return originalUpdate(table, key, value, patch);
+  };
+
+  assert.throws(
+    () => harness.context.runIdempotentWrite_(
+      { requestId: 'request-commit-fail', action: 'records.save', payload: { value: 9 } },
+      { user_id: 'user-1' },
+      (requestId) => {
+        harness.context.dbAppendObjects_('Records', [{ value: 9, request_id: requestId }]);
+        return { savedId: 'row-9' };
+      }
+    ),
+    (error) => error.appCode === 'JOURNAL_COMMIT_FAILED'
+  );
+  assert.equal(harness.rows.RequestIdempotency[0].status, 'FAILED_RECOVERY');
+  assert.equal(harness.rows.Records.length, 1);
+  assert.equal(harness.context.operationIsCommitted_('request-commit-fail'), false);
+});
+
 test('validation failures are distinguished from uncertain partial writes', () => {
   const validation = createJournalHarness();
   assert.throws(
@@ -368,8 +395,16 @@ test('Admin recovery endpoint lists uncertain records read-only and denies emplo
   assert.equal(json.items[0].requestId, 'request-new');
   assert.equal(json.items[0].classification, 'PARTIAL_WRITE_UNCERTAIN');
   assert.equal(json.items[0].userName, 'Karyawan');
+  assert.equal(json.offset, 0);
+  assert.equal(json.nextOffset, 1);
   assert.equal(json.hasMore, true);
   assert.equal(json.automaticResolution, false);
+
+  const secondPage = JSON.parse(JSON.stringify(context.operationRecoveryList_(context, { limit: 1, offset: json.nextOffset })));
+  assert.equal(secondPage.offset, 1);
+  assert.equal(secondPage.nextOffset, 2);
+  assert.equal(secondPage.items[0].requestId, 'request-old');
+  assert.equal(secondPage.hasMore, false);
   assert.equal(JSON.stringify(rows), before, 'recovery listing must not change transaction records');
 
   const employeeContext = Object.assign({}, context, { user: { role: 'EMPLOYEE' } });
