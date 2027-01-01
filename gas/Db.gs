@@ -2,7 +2,8 @@ var DB_RUNTIME_CACHE_ = {
   spreadsheet: null,
   tables: {},
   committedRequestMap: null,
-  committedTables: {}
+  committedTables: {},
+  accountBalances: null
 };
 var CURRENT_OPERATION_WRITE_TRACKER_ = null;
 
@@ -11,9 +12,11 @@ function dbInvalidateDerivedCaches_(tableName) {
   if (tableName === "RequestIdempotency") {
     DB_RUNTIME_CACHE_.committedRequestMap = null;
     DB_RUNTIME_CACHE_.committedTables = {};
+    DB_RUNTIME_CACHE_.accountBalances = null;
     return;
   }
   if (DB_RUNTIME_CACHE_.committedTables) delete DB_RUNTIME_CACHE_.committedTables[tableName];
+  if (tableName === "MoneyLedger") DB_RUNTIME_CACHE_.accountBalances = null;
 }
 
 function dbSpreadsheet_() {
