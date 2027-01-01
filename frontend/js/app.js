@@ -2225,20 +2225,45 @@
   async function renderOrdersPlaceholder(root) {
     const renderRequestId = state.viewRequestId;
     if (!isCurrentAppView("orders", renderRequestId)) return;
+    const outletFilter = state.selectedOutletId;
+    const pageLimit = 50;
+    let pageOffset = 0;
+    let hasMoreOrders = false;
     const [productsData, supplierData, stockData, ordersData] = await Promise.all([
       apiCall("products.list", { activeOnly: true }),
       apiCallCached("suppliers.list", { activeOnly: true }),
-      apiCall("stock.available", { outletId: state.selectedOutletId, businessDate: state.businessDate }),
-      apiCall("orders.list", { outletId: state.selectedOutletId, fromDate: "2000-01-01", toDate: "9999-12-31" })
+      apiCall("stock.available", { outletId: outletFilter, businessDate: state.businessDate }),
+      apiCall("orders.list", { outletId: outletFilter, fromDate: "2000-01-01", toDate: "9999-12-31", limit: pageLimit, offset: 0 })
     ]);
     const products = productsData.products || [];
     const suppliers = supplierData.suppliers || [];
     const stock = stockData.items || [];
     const orders = ordersData.orders || [];
+    const page = ordersData.page || { limit: pageLimit, offset: 0, total: orders.length, hasMore: false };
+    pageOffset = Number(page.offset || 0) + orders.length;
+    hasMoreOrders = Boolean(page.hasMore);
     if (!isCurrentAppView("orders", renderRequestId)) return;
+
+    function orderCardHtml(order) {
+      const canCancel = ["COMPLETED", "CANCELLED", "SUPPLIER_MADE"].indexOf(order.status) < 0 && order.supplierProductionStatus !== "MADE";
+      const next = order.status === "NEW" ? ["WAITING_CONFIRMATION", "CONFIRMED"] :
+        order.status === "WAITING_CONFIRMATION" ? ["CONFIRMED"] :
+        order.status === "CONFIRMED" ? ["PREPARING"] :
+        order.status === "PREPARING" ? (order.provisionSource === "OUTLET_STOCK" ? ["READY_PICKUP", "READY_DELIVERY"] : ["SUPPLIER_MADE", "READY_PICKUP", "READY_DELIVERY"]) :
+        order.status === "SUPPLIER_MADE" ? ["READY_PICKUP", "READY_DELIVERY"] :
+        (["READY_PICKUP", "READY_DELIVERY"].indexOf(order.status) >= 0 ? ["COMPLETED"] : []);
+      return '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(order.orderCode) + ' · ' + escapeHtml(order.customerName) + '</strong><small>' +
+        escapeHtml(order.customerPhone) + ' · ' + escapeHtml(formatDate(order.dueAt)) + ' · ' + escapeHtml(order.fulfillmentMethod) + '</small><small>' +
+        order.lines.map((line) => escapeHtml(line.productName + " × " + line.quantity)).join(", ") + '</small><span class="status-chip">' +
+        escapeHtml(order.status) + ' · Pembayaran ' + escapeHtml(order.paymentStatus) + '</span></div><div class="list-actions">' +
+        (next.length ? '<select data-next-order-status="' + escapeHtml(order.orderId) + '">' + next.map((status) => '<option value="' + status + '">' + status.replace(/_/g, " ") + '</option>').join("") + '</select><button class="small-button" type="button" data-order-update="' + escapeHtml(order.orderId) + '">Ubah status</button>' : '') +
+        (canCancel ? '<button class="small-button danger" type="button" data-order-cancel="' + escapeHtml(order.orderId) + '" data-needs-supplier="' + (order.provisionSource !== "OUTLET_STOCK" && order.lines.some((line) => line.supplierId) ? "yes" : "no") + '">Batalkan</button>' : '') +
+        '</div></div>';
+    }
+
     root.innerHTML = moduleHeader("Pesanan pelanggan", "Catat pesanan dari stok lapak atau disediakan Owner. Status produksi supplier mengendalikan pembatalan.") +
       '<div class="module-card"><form id="orderCreateForm" class="module-form">' +
-      '<div class="inline-fields"><div class="field"><label>Lapak</label>' + outletSelectHtml(state.selectedOutletId) + '</div><div class="field"><label>Jadwal pemenuhan</label><input name="dueAt" type="datetime-local" required></div></div>' +
+      '<div class="inline-fields"><div class="field"><label>Lapak</label>' + outletSelectHtml(outletFilter) + '</div><div class="field"><label>Jadwal pemenuhan</label><input name="dueAt" type="datetime-local" required></div></div>' +
       '<div class="inline-fields"><div class="field"><label>Nama pelanggan</label><input name="customerName" required></div><div class="field"><label>Nomor WhatsApp</label><input name="customerPhone" type="tel" required></div></div>' +
       '<div class="field"><label>Metode pemenuhan</label><select name="fulfillmentMethod"><option value="PICKUP">Diambil di lapak</option><option value="DELIVERY">Diantar</option></select></div>' +
       '<div class="field"><label>Alamat pengantaran (wajib bila diantar)</label><input name="deliveryAddress" type="text"></div>' +
@@ -2246,24 +2271,9 @@
       '<div class="form-actions"><button id="addOrderLine" type="button" class="button button-quiet">+ Tambah produk</button><button type="submit" class="button button-primary">Simpan pesanan</button></div>' +
       '<div class="callout">Pembayaran pesanan (DP, pelunasan, refund) belum diaktifkan karena aturan pengakuannya masih perlu diputuskan. Pesanan tersimpan dengan status pembayaran “Belum diatur”; tidak ada uang yang otomatis masuk ke kas.</div>' +
       '</form></div>' +
-      '<div class="module-card"><h4>Daftar pesanan</h4><div class="data-list">' +
-      (orders.length ? orders.map((order) => {
-        const canCancel = ["COMPLETED", "CANCELLED", "SUPPLIER_MADE"].indexOf(order.status) < 0 && order.supplierProductionStatus !== "MADE";
-        const next = order.status === "NEW" ? ["WAITING_CONFIRMATION", "CONFIRMED"] :
-          order.status === "WAITING_CONFIRMATION" ? ["CONFIRMED"] :
-          order.status === "CONFIRMED" ? ["PREPARING"] :
-          order.status === "PREPARING" ? (order.provisionSource === "OUTLET_STOCK" ? ["READY_PICKUP", "READY_DELIVERY"] : ["SUPPLIER_MADE", "READY_PICKUP", "READY_DELIVERY"]) :
-          order.status === "SUPPLIER_MADE" ? ["READY_PICKUP", "READY_DELIVERY"] :
-          (["READY_PICKUP", "READY_DELIVERY"].indexOf(order.status) >= 0 ? ["COMPLETED"] : []);
-        return '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(order.orderCode) + ' · ' + escapeHtml(order.customerName) + '</strong><small>' +
-          escapeHtml(order.customerPhone) + ' · ' + escapeHtml(formatDate(order.dueAt)) + ' · ' + escapeHtml(order.fulfillmentMethod) + '</small><small>' +
-          order.lines.map((line) => escapeHtml(line.productName + " × " + line.quantity)).join(", ") + '</small><span class="status-chip">' +
-          escapeHtml(order.status) + ' · Pembayaran ' + escapeHtml(order.paymentStatus) + '</span></div><div class="list-actions">' +
-          (next.length ? '<select data-next-order-status="' + escapeHtml(order.orderId) + '">' + next.map((status) => '<option value="' + status + '">' + status.replace(/_/g, " ") + '</option>').join("") + '</select><button class="small-button" type="button" data-order-update="' + escapeHtml(order.orderId) + '">Ubah status</button>' : '') +
-          (canCancel ? '<button class="small-button danger" type="button" data-order-cancel="' + escapeHtml(order.orderId) + '" data-needs-supplier="' + (order.provisionSource !== "OUTLET_STOCK" && order.lines.some((line) => line.supplierId) ? "yes" : "no") + '">Batalkan</button>' : '') +
-          '</div></div>';
-      }).join("") : '<div class="empty-state">Belum ada pesanan pada daftar ini.</div>') +
-      '</div></div>' + moduleMessageHtml();
+      '<div class="module-card"><div class="card-header"><div><h4>Daftar pesanan</h4><p class="card-sub">' + Number(page.total || orders.length) + ' pesanan · menampilkan ' + Math.min(pageOffset, Number(page.total || orders.length)) + ' per halaman</p></div></div><div id="orderList" class="data-list">' +
+      (orders.length ? orders.map(orderCardHtml).join("") : '<div class="empty-state">Belum ada pesanan pada daftar ini.</div>') +
+      '</div><div id="orderLoadMoreWrap" class="form-actions"' + (hasMoreOrders ? '' : ' hidden') + '><button id="orderLoadMoreButton" type="button" class="button button-quiet">Muat pesanan lainnya</button></div></div>' + moduleMessageHtml();
 
     const lineHost = $("#orderLines");
     function addLine() {
@@ -2300,6 +2310,8 @@
     $("#orderCreateForm").addEventListener("submit", async (event) => {
       event.preventDefault();
       const form = event.currentTarget;
+      const submitButton = event.submitter || form.querySelector('button[type="submit"]');
+      if (submitButton) submitButton.disabled = true;
       try {
         state.selectedOutletId = form.querySelector('[name="outletId"]').value;
         const items = Array.from(lineHost.querySelectorAll("[data-order-line]")).map((row) => {
@@ -2318,78 +2330,88 @@
           throw new Error("Lengkapi produk, jumlah, dan sumber stok untuk setiap baris.");
         }
         const dueLocal = form.querySelector('[name="dueAt"]').value;
-        const result = await apiCall("orders.create", {
+        await apiCall("orders.create", {
           outletId: state.selectedOutletId, customerName: form.querySelector('[name="customerName"]').value,
           customerPhone: form.querySelector('[name="customerPhone"]').value,
           dueAt: dueLocal, fulfillmentMethod: form.querySelector('[name="fulfillmentMethod"]').value,
           deliveryAddress: form.querySelector('[name="deliveryAddress"]').value, items: items
         });
-        renderSuccess("Pesanan " + result.orderCode + " berhasil disimpan. Total " + money(result.totalAmount) + ". Pembayaran belum dicatat.");
+        renderSuccess("Pesanan berhasil disimpan. Pembayaran belum dicatat.");
         await renderOrdersPlaceholder(root);
-      } catch (error) { renderError(error.message); }
-    });
-    root.querySelectorAll("[data-order-update]").forEach((button) => button.addEventListener("click", async () => {
-      const select = root.querySelector('[data-next-order-status="' + button.dataset.orderUpdate + '"]');
-      if (!select) return;
-      try {
-        await apiCall("orders.status.update", { orderId: button.dataset.orderUpdate, status: select.value, note: "" });
-        renderSuccess("Status pesanan diperbarui.");
-        await renderOrdersPlaceholder(root);
-      } catch (error) { renderError(error.message); }
-    }));
-    root.querySelectorAll("[data-order-cancel]").forEach((button) => button.addEventListener("click", async () => {
-      const reason = window.prompt("Alasan pembatalan pesanan:", "Dibatalkan atas permintaan pelanggan");
-      if (!reason) return;
-      let supplierConfirmation = "";
-      if (button.dataset.needsSupplier === "yes") {
-        const confirmed = window.prompt("Sudah menghubungi supplier dan mendapat persetujuan pembatalan? Ketik KONFIRMASI untuk melanjutkan.");
-        if (String(confirmed || "").trim().toUpperCase() !== "KONFIRMASI") return;
-        supplierConfirmation = "CONFIRMED";
+      } catch (error) {
+        if (submitButton) submitButton.disabled = false;
+        renderError(error.message);
       }
-      try {
-        await apiCall("orders.cancel", { orderId: button.dataset.orderCancel, reason: reason, supplierConfirmation: supplierConfirmation });
-        renderSuccess("Pesanan dibatalkan dan reservasi stok dikembalikan.");
-        await renderOrdersPlaceholder(root);
-      } catch (error) { renderError(error.message); }
-    }));
-  }
+    });
 
-  document.addEventListener("click", (event) => {
-    const moreToggle = event.target.closest("[data-mobile-more-toggle]");
-    if (moreToggle) {
-      const panel = $("#mobileMorePanel");
-      panel.classList.toggle("hidden");
-      moreToggle.setAttribute("aria-expanded", panel.classList.contains("hidden") ? "false" : "true");
-      return;
-    }
-    const navButton = event.target.closest("[data-app-view]");
-    if (!navButton) return;
-    event.preventDefault();
-    showAppView(navButton.dataset.appView);
-  });
-
-  document.addEventListener("click", async (event) => {
-    const check = event.target.closest('[data-action="check-pending"]');
-    const retry = event.target.closest('[data-action="retry-pending"]');
-    if (check) {
-      try {
-        const status = await checkPendingOperation();
-        if (status && status.committed) renderSuccess("Transaksi sudah tersimpan di server.");
-        else if (status && status.safeToRetry && state.pendingOperation && !state.pendingOperation.payload) {
-          clearPendingOperation();
-          renderError("Server memastikan transaksi belum tercatat. Isi kembali formulir lalu simpan sebagai transaksi baru.");
+    const orderList = $("#orderList");
+    if (orderList) orderList.addEventListener("click", async (event) => {
+      const updateButton = event.target.closest("[data-order-update]");
+      const cancelButton = event.target.closest("[data-order-cancel]");
+      if (updateButton) {
+        const select = root.querySelector('[data-next-order-status="' + updateButton.dataset.orderUpdate + '"]');
+        if (!select) return;
+        updateButton.disabled = true;
+        try {
+          await apiCall("orders.status.update", { orderId: updateButton.dataset.orderUpdate, status: select.value, note: "" });
+          renderSuccess("Status pesanan diperbarui.");
+          await renderOrdersPlaceholder(root);
+        } catch (error) {
+          updateButton.disabled = false;
+          renderError(error.message);
         }
-        else if (status && status.safeToRetry) renderError("Transaksi belum ditemukan. Anda dapat mengulangi tindakan yang sama dengan ID yang aman.");
-        else if (status && status.pending) renderError("Transaksi masih diproses. Jangan kirim ulang.");
-        else if (status && status.validationFailed) renderError("Transaksi ditolak sebelum data ditulis. Perbaiki isian lalu simpan kembali.");
-        else renderError("Transaksi memerlukan pemeriksaan Admin.");
-      } catch (error) { renderError(error.message); }
-    }
-    if (retry) {
-      try { await retryPendingOperation(); } catch (error) { renderError(error.message); }
-    }
-  });
+      }
+      if (cancelButton) {
+        const reason = window.prompt("Alasan pembatalan pesanan:", "Dibatalkan atas permintaan pelanggan");
+        if (!reason) return;
+        let supplierConfirmation = "";
+        if (cancelButton.dataset.needsSupplier === "yes") {
+          const confirmed = window.prompt("Sudah menghubungi supplier dan mendapat persetujuan pembatalan? Ketik KONFIRMASI untuk melanjutkan.");
+          if (String(confirmed || "").trim().toUpperCase() !== "KONFIRMASI") return;
+          supplierConfirmation = "CONFIRMED";
+        }
+        cancelButton.disabled = true;
+        try {
+          await apiCall("orders.cancel", { orderId: cancelButton.dataset.orderCancel, reason: reason, supplierConfirmation: supplierConfirmation });
+          renderSuccess("Pesanan dibatalkan dan reservasi stok dikembalikan.");
+          await renderOrdersPlaceholder(root);
+        } catch (error) {
+          cancelButton.disabled = false;
+          renderError(error.message);
+        }
+      }
+    });
 
+    const loadMoreButton = $("#orderLoadMoreButton");
+    if (loadMoreButton) loadMoreButton.addEventListener("click", async () => {
+      loadMoreButton.disabled = true;
+      const originalLabel = loadMoreButton.textContent;
+      loadMoreButton.textContent = "Memuat…";
+      try {
+        const nextPage = await apiCall("orders.list", {
+          outletId: outletFilter, fromDate: "2000-01-01", toDate: "9999-12-31",
+          limit: pageLimit, offset: pageOffset
+        });
+        if (!isCurrentAppView("orders", renderRequestId)) return;
+        const nextOrders = nextPage.orders || [];
+        if (nextOrders.length) orderList.insertAdjacentHTML("beforeend", nextOrders.map(orderCardHtml).join(""));
+        const nextMeta = nextPage.page || { offset: pageOffset, hasMore: false, total: pageOffset + nextOrders.length };
+        pageOffset = Number(nextMeta.offset || pageOffset) + nextOrders.length;
+        hasMoreOrders = Boolean(nextMeta.hasMore);
+        $("#orderLoadMoreWrap").hidden = !hasMoreOrders;
+        const heading = root.querySelector(".module-card .card-sub");
+        if (heading) heading.textContent = Number(nextMeta.total || 0) + " pesanan · menampilkan " + pageOffset;
+      } catch (error) {
+        renderError(error.message);
+      } finally {
+        if (loadMoreButton.isConnected) {
+          loadMoreButton.disabled = false;
+          loadMoreButton.textContent = originalLabel;
+        }
+      }
+    });
+    bindFieldLabels(root);
+  }
   function reportConnectionError(error) {
     showError($("#connectionMessage"), error.message);
     if (error.appCode === "BACKEND_VERSION_MISMATCH") setConnection("online", "Server terhubung · backend perlu disinkronkan");
