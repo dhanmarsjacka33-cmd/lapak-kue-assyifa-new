@@ -83,31 +83,46 @@
             <span class="side-context-sub" id="sideContextSub">Akses sesuai peran</span>
           </div>
 
-          <nav id="adminNav" class="app-nav hidden" aria-label="Navigasi Admin">
-            <span class="nav-caption">PUSAT KONTROL</span>
-            <button class="nav-button active" type="button" data-app-view="admin-dashboard"><span class="nav-icon" aria-hidden="true">⌂</span><span>Dashboard</span></button>
-            <button class="nav-button" type="button" data-app-view="reports"><span class="nav-icon" aria-hidden="true">▤</span><span>Laporan lapak</span><span class="nav-count hidden" id="navPendingReports">0</span></button>
-            <span class="nav-caption">OPERASIONAL</span>
-            <button class="nav-button" type="button" data-app-view="master-data"><span class="nav-icon" aria-hidden="true">◫</span><span>Produk & supplier</span></button>
-            <button class="nav-button" type="button" data-app-view="orders"><span class="nav-icon" aria-hidden="true">▣</span><span>Pesanan pelanggan</span></button>
-            <span class="nav-caption">KEUANGAN & SDM</span>
-            <button class="nav-button" type="button" data-app-view="finance"><span class="nav-icon" aria-hidden="true">◉</span><span>Kas & keuangan</span></button>
-            <button class="nav-button" type="button" data-app-view="staff"><span class="nav-icon" aria-hidden="true">♙</span><span>Karyawan & gaji</span></button>
-            <span class="nav-caption">PENGENDALIAN</span>
-            <button class="nav-button" type="button" data-app-view="recovery"><span class="nav-icon" aria-hidden="true">↻</span><span>Recovery transaksi</span></button>
+          <nav id="adminNav" class="app-nav hidden" aria-label="Navigasi utama Admin">
+            <div class="nav-group">
+              <span class="nav-caption">RINGKASAN</span>
+              <button class="nav-button active" type="button" data-app-view="admin-dashboard"><span class="nav-icon" aria-hidden="true">⌂</span><span>Dashboard</span></button>
+              <button class="nav-button" type="button" data-app-view="reports"><span class="nav-icon" aria-hidden="true">▤</span><span>Laporan lapak</span><span class="nav-count hidden" id="navPendingReports">0</span></button>
+            </div>
+            <div class="nav-group">
+              <span class="nav-caption">OPERASIONAL</span>
+              <button class="nav-button" type="button" data-app-view="master-data"><span class="nav-icon" aria-hidden="true">◫</span><span>Data usaha</span></button>
+              <button class="nav-button" type="button" data-app-view="orders"><span class="nav-icon" aria-hidden="true">▣</span><span>Pesanan pelanggan</span></button>
+            </div>
+            <div class="nav-group">
+              <span class="nav-caption">KEUANGAN & TIM</span>
+              <button class="nav-button" type="button" data-app-view="finance"><span class="nav-icon" aria-hidden="true">◉</span><span>Keuangan</span></button>
+              <button class="nav-button" type="button" data-app-view="staff"><span class="nav-icon" aria-hidden="true">♙</span><span>Karyawan & penggajian</span></button>
+            </div>
+            <div class="nav-group">
+              <span class="nav-caption">PENGENDALIAN</span>
+              <button class="nav-button" type="button" data-app-view="recovery"><span class="nav-icon" aria-hidden="true">↻</span><span>Audit & recovery</span></button>
+            </div>
           </nav>
 
-          <nav id="employeeNav" class="app-nav hidden" aria-label="Navigasi Karyawan">
-            <span class="nav-caption">OPERASIONAL HARIAN</span>
-            <button class="nav-button active" type="button" data-app-view="employee-home"><span class="nav-icon" aria-hidden="true">⌂</span><span>Beranda</span></button>
-            <button class="nav-button" type="button" data-app-view="stock"><span class="nav-icon" aria-hidden="true">▦</span><span>Persiapan & stok</span></button>
-            <button class="nav-button" type="button" data-app-view="sales"><span class="nav-icon" aria-hidden="true">＋</span><span>Penjualan</span></button>
-            <button class="nav-button" type="button" data-app-view="orders"><span class="nav-icon" aria-hidden="true">▣</span><span>Pesanan pelanggan</span></button>
-            <button class="nav-button" type="button" data-app-view="closing"><span class="nav-icon" aria-hidden="true">✓</span><span>Rekap harian</span></button>
-            <span class="nav-caption">AKUN SAYA</span>
-            <button class="nav-button" type="button" data-app-view="attendance"><span class="nav-icon" aria-hidden="true">◷</span><span>Absensi</span></button>
-            <button class="nav-button" type="button" data-app-view="earnings"><span class="nav-icon" aria-hidden="true">◉</span><span>Penghasilan saya</span></button>
-            <button class="nav-button" type="button" data-app-view="advance"><span class="nav-icon" aria-hidden="true">＋</span><span>Kasbon</span></button>
+          <nav id="employeeNav" class="app-nav hidden" aria-label="Navigasi utama Karyawan">
+            <div class="nav-group">
+              <span class="nav-caption">KERJA HARI INI</span>
+              <button class="nav-button active" type="button" data-app-view="employee-home"><span class="nav-icon" aria-hidden="true">⌂</span><span>Beranda</span></button>
+              <button class="nav-button" type="button" data-app-view="stock"><span class="nav-icon" aria-hidden="true">▦</span><span>Persiapan stok</span></button>
+              <button class="nav-button" type="button" data-app-view="sales"><span class="nav-icon" aria-hidden="true">＋</span><span>Penjualan</span></button>
+              <button class="nav-button" type="button" data-app-view="closing"><span class="nav-icon" aria-hidden="true">✓</span><span>Rekap harian</span></button>
+            </div>
+            <div class="nav-group">
+              <span class="nav-caption">PERMINTAAN</span>
+              <button class="nav-button" type="button" data-app-view="orders"><span class="nav-icon" aria-hidden="true">▣</span><span>Pesanan pelanggan</span></button>
+            </div>
+            <div class="nav-group">
+              <span class="nav-caption">AKUN SAYA</span>
+              <button class="nav-button" type="button" data-app-view="attendance"><span class="nav-icon" aria-hidden="true">◷</span><span>Absensi</span></button>
+              <button class="nav-button" type="button" data-app-view="earnings"><span class="nav-icon" aria-hidden="true">◉</span><span>Penghasilan</span></button>
+              <button class="nav-button" type="button" data-app-view="advance"><span class="nav-icon" aria-hidden="true">＋</span><span>Pengajuan kasbon</span></button>
+            </div>
           </nav>
 
           <div class="side-footer">
@@ -117,7 +132,7 @@
         </aside>
 
         <main class="main-content">
-          <div class="welcome-row">
+          <div class="welcome-row" id="pageWelcome">
             <div>
               <p class="eyebrow" id="roleLabel">DASHBOARD</p>
               <h1 id="welcomeTitle">Selamat datang</h1>
@@ -155,6 +170,21 @@
               </div>
               <button class="button button-primary" id="addEntityButton" type="button">+ Tambah Lapak</button>
             </div>
+            <div class="master-list-toolbar">
+              <div class="field master-search-field">
+                <label for="masterSearch">Cari data</label>
+                <input id="masterSearch" type="search" autocomplete="off" placeholder="Cari nama, kode, kontak…">
+              </div>
+              <div class="field master-status-field">
+                <label for="masterStatusFilter">Status data</label>
+                <select id="masterStatusFilter">
+                  <option value="ALL">Semua status</option>
+                  <option value="ACTIVE">Aktif</option>
+                  <option value="INACTIVE">Tidak aktif</option>
+                </select>
+              </div>
+              <span id="masterResultCount" class="master-result-count" aria-live="polite"></span>
+            </div>
             <p class="form-error" id="workspaceError" role="alert"></p>
             <div id="entityRows" class="entity-rows"><p class="muted">Memuat data…</p></div>
 
@@ -187,7 +217,7 @@
       <nav class="bottom-nav employee-bottom-nav" id="employeeBottomNav" aria-label="Navigasi utama Karyawan">
         <button type="button" data-app-view="employee-home"><span class="bottom-icon">⌂</span><small>Beranda</small></button>
         <button type="button" data-app-view="stock"><span class="bottom-icon">▦</span><small>Stok</small></button>
-        <button type="button" data-app-view="sales"><span class="bottom-icon">＋</span><small>Penjualan</small></button>
+        <button type="button" data-app-view="sales"><span class="bottom-icon">＋</span><small>Jual</small></button>
         <button type="button" data-app-view="closing"><span class="bottom-icon">✓</span><small>Rekap</small></button>
         <button type="button" data-mobile-more-toggle><span class="bottom-icon">•••</span><small>Lainnya</small></button>
       </nav>
@@ -195,7 +225,7 @@
       <nav class="bottom-nav admin-bottom-nav" id="adminBottomNav" aria-label="Navigasi utama Admin">
         <button type="button" data-app-view="admin-dashboard"><span class="bottom-icon">⌂</span><small>Dashboard</small></button>
         <button type="button" data-app-view="reports"><span class="bottom-icon">▤</span><small>Laporan</small></button>
-        <button type="button" data-app-view="master-data"><span class="bottom-icon">◫</span><small>Produk</small></button>
+        <button type="button" data-app-view="master-data"><span class="bottom-icon">◫</span><small>Data usaha</small></button>
         <button type="button" data-app-view="finance"><span class="bottom-icon">◉</span><small>Keuangan</small></button>
         <button type="button" data-mobile-more-toggle><span class="bottom-icon">•••</span><small>Lainnya</small></button>
       </nav>
@@ -217,7 +247,7 @@
     </section>
 
     <footer class="footer">
-      <span>Lapak Kue Assyifa</span><span>•</span><span>Operasional v0.5.5</span>
+      <span>Lapak Kue Assyifa</span><span>•</span><span>Operasional v0.6.0</span>
     </footer>
   </div>
 

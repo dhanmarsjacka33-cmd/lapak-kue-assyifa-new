@@ -537,8 +537,8 @@ test('frontend blocks an outdated GAS backend before opening operational views',
   assert.match(app, /BACKEND_VERSION_MISMATCH/);
   assert.match(app, /error\.apiAction = action/);
   assert.match(app, /Backend GAS tidak memiliki route aktif untuk action/);
-  assert.match(sw, /lapak-kue-assyifa-shell-v0\.5\.5/);
-  assert.match(index, /Operasional v0\.5\.5/);
+  assert.match(sw, /lapak-kue-assyifa-shell-v0\.6\.0/);
+  assert.match(index, /Operasional v0\.6\.0/);
 });
 
 test('backend route mismatch no longer uses the misleading authentication/database placeholder', () => {
@@ -577,11 +577,177 @@ test('Independent page requests run concurrently and session restore skips redun
 test('PWA app shell serves cached assets immediately and keeps operational text readable', () => {
   const sw = read('frontend/sw.js');
   const css = read('frontend/styles.css');
-  assert.ok(sw.includes('v0.5.5'));
+  assert.ok(sw.includes('v0.6.0'));
   assert.ok(sw.includes('caches.match(event.request)'));
   assert.ok(sw.includes('event.waitUntil(updatePromise.catch'));
   assert.ok(css.includes('.module-form input, .module-form select, .module-form textarea'));
   assert.ok(css.includes('font-size: 14px'));
   assert.ok(css.includes('.nav-button { font-size: 13px; }'));
   assert.ok(css.includes('.small-button { min-height: 42px; font-size: 12px; }'));
+});
+
+test('v0.6 shell keeps role-aware navigation, contextual page headings and accessible active states', () => {
+  const html = read('frontend/index.html');
+  const app = read('frontend/js/app.js');
+  const css = read('frontend/styles.css');
+  assert.match(html, /id="pageWelcome"/);
+  assert.match(html, /class="nav-group"/);
+  assert.match(html, /data-app-view="master-data"><span class="nav-icon"/);
+  assert.match(html, /aria-label="Navigasi utama Admin"/);
+  assert.match(html, /aria-label="Navigasi utama Karyawan"/);
+  assert.match(app, /button\.setAttribute\("aria-current", "page"\)/);
+  assert.match(app, /#pageWelcome/);
+  assert.match(app, /const overflowViews = isAdmin/);
+  assert.match(css, /Lapak Assyifa UI System v0\.6/);
+  assert.match(css, /\.nav-group\s*\{/);
+  assert.match(css, /\.bottom-nav button\.active/);
+});
+
+test('dashboard pages use one clear heading while other pages use their own module heading', () => {
+  const app = read('frontend/js/app.js');
+  const adminStart = app.indexOf('  async function renderAdminDashboard(root) {');
+  const adminEnd = app.indexOf('\n  async function renderEmployeeHome(', adminStart);
+  const employeeStart = adminEnd;
+  const employeeEnd = app.indexOf('\n  async function renderEmployeeAttendance(', employeeStart);
+  assert.ok(adminStart >= 0 && adminEnd > adminStart);
+  assert.ok(employeeStart >= 0 && employeeEnd > employeeStart);
+  assert.doesNotMatch(app.slice(adminStart,adminEnd), /moduleHeader\("Dashboard seluruh lapak"/);
+  assert.doesNotMatch(app.slice(employeeStart,employeeEnd), /moduleHeader\("Aktivitas hari ini"/);
+  assert.match(app, /const dashboardView = view === "admin-dashboard" \|\| view === "employee-home"/);
+});
+
+test('Admin dashboard translates operational states and exposes an actionable outlet status overview', () => {
+  const app = read('frontend/js/app.js');
+  const start = app.indexOf('  async function renderAdminDashboard(root) {');
+  const end = app.indexOf('  async function renderEmployeeHome(', start);
+  const dashboard = app.slice(start,end);
+  assert.match(dashboard, /outlet-status-overview/);
+  assert.match(dashboard, /Sedang beroperasi/);
+  assert.match(dashboard, /Sudah ditutup/);
+  assert.match(dashboard, /Belum dibuka/);
+  assert.match(dashboard, /statusLabels/);
+});
+
+test('Admin report list groups report statuses and gives review detail a clear close action', () => {
+  const app = read('frontend/js/app.js');
+  assert.match(app, /dailyReportSummary/);
+  assert.match(app, /report-summary-item is-waiting/);
+  assert.match(app, /Menunggu pemeriksaan/);
+  assert.match(app, /Perlu koreksi/);
+  assert.match(app, /closeReportReview/);
+  assert.match(app, /Tinjau laporan/);
+});
+
+test('Admin attendance dashboard limits the default list to the last 30 days without deleting history', () => {
+  const app = read('frontend/js/app.js');
+  const start = app.indexOf('  async function renderAdminStaff(root) {');
+  const end = app.indexOf('  async function renderOrdersPlaceholder(', start);
+  const staff = app.slice(start,end);
+  assert.match(staff, /Date\.UTC\(dateParts\[0\], dateParts\[1\] - 1, dateParts\[2\] - 29\)/);
+  assert.match(staff, /attendance\.list", \{ fromDate: attendanceFromDate, toDate: state\.businessDate \}\)/);
+  assert.match(staff, /30 hari terakhir/);
+  assert.doesNotMatch(staff, /fromDate: "2000-01-01"/);
+});
+
+test('Admin Master Data supports client-side search and active/inactive filtering without changing API actions', () => {
+  const html = read('frontend/index.html');
+  const app = read('frontend/js/app.js');
+  const css = read('frontend/styles.css');
+  assert.match(html, /id="masterSearch"/);
+  assert.match(html, /id="masterStatusFilter"/);
+  assert.match(html, /id="masterResultCount"/);
+  assert.match(app, /const allRows = state\.master\[state\.view\] \|\| \[\]/);
+  assert.match(app, /toLocaleLowerCase\("id"\)\.includes\(query\)/);
+  assert.match(app, /statusFilter === "INACTIVE"/);
+  assert.match(app, /#masterSearch/);
+  assert.match(css, /\.master-list-toolbar/);
+});
+
+test('Admin finance keeps balances separate and groups actions into a responsive workspace', () => {
+  const app = read('frontend/js/app.js');
+  const css = read('frontend/styles.css');
+  const start = app.indexOf('  async function renderAdminFinance(root) {');
+  const end = app.indexOf('  async function renderAdminStaff(', start);
+  const finance = app.slice(start,end);
+  assert.match(finance, /finance-balance-grid/);
+  assert.match(finance, /finance-action-grid/);
+  assert.match(finance, /cash\.movement\.create/);
+  assert.match(finance, /supplierPayments\.create/);
+  assert.match(finance, /expenses\.create/);
+  assert.match(css, /\.finance-action-grid\s*\{/);
+});
+
+test('Employee home prioritizes attendance and shows a localized outlet status', () => {
+  const app = read('frontend/js/app.js');
+  const start = app.indexOf('  async function renderEmployeeHome(root) {');
+  const end = app.indexOf('  async function renderEmployeeAttendance(', start);
+  const home = app.slice(start,end);
+  assert.match(home, /dayStatusLabels/);
+  assert.match(home, /dayStatusText/);
+  assert.match(home, /employeeHero\.before\(attendanceCard\)/);
+  assert.match(home, /Absensi hari ini/);
+  assert.match(home, /PENGHASILAN SAYA/);
+  assert.doesNotMatch(home, /reportStatus/);
+});
+
+test('Employee stock context is applied before saving and tabs expose accessible state', () => {
+  const app = read('frontend/js/app.js');
+  const start = app.indexOf('  async function renderEmployeeStock(root) {');
+  const end = app.indexOf('  async function renderEmployeeSales(', start);
+  const stock = app.slice(start,end);
+  assert.match(stock, /id="stockContextForm"/);
+  assert.match(stock, /\$\("#stockContextForm"\)\.addEventListener\("submit"/);
+  assert.match(stock, /state\.selectedOutletId = form\.querySelector\('\[name="outletId"\]'\)\.value/);
+  assert.match(stock, /aria-pressed/);
+  assert.match(stock, /id="stockPanelPrep"/);
+  assert.match(stock, /id="stockPanelReceive"/);
+  assert.match(stock, /id="stockPanelLeftover"/);
+  assert.match(stock, /stock\.plan\.save/);
+  assert.match(stock, /stock\.receive/);
+  assert.match(stock, /stock\.damage\.record/);
+});
+
+test('Employee closing wizard announces the active step to assistive technology', () => {
+  const app = read('frontend/js/app.js');
+  const start = app.indexOf('    function activateClosingStep(step) {');
+  const end = app.indexOf('  function renderEmployeeAdvance(', start);
+  const closing = app.slice(start,end);
+  assert.match(closing, /setAttribute\("aria-current", "step"\)/);
+  assert.match(closing, /setAttribute\("aria-pressed", String\(current\)\)/);
+  assert.match(closing, /dailyReport\.submit/);
+});
+
+test('Sales context changes reload the correct draft and protect unsaved product/payment input', () => {
+  const app = read('frontend/js/app.js');
+  const start = app.indexOf('  async function renderEmployeeSales(root) {');
+  const end = app.indexOf('  async function renderEmployeeClosing(', start);
+  const sales = app.slice(start,end);
+  assert.match(sales, /id="salesContextForm"/);
+  assert.match(sales, /salesContextForm.*submit|salesContextForm/);
+  assert.match(sales, /sales\.draft\.get/);
+  assert.match(sales, /hasUnsavedQuantities/);
+  assert.match(sales, /hasUnsavedPayments/);
+  assert.match(sales, /Ganti lapak\/tanggal dan buang perubahan tersebut/);
+  assert.match(sales, /state\.selectedOutletId = nextOutletId/);
+  assert.match(sales, /await renderEmployeeSales\(root\)/);
+  assert.doesNotMatch(sales.slice(sales.indexOf('$("#salesForm").addEventListener("submit"')), /state\.selectedOutletId = form\.querySelector/);
+});
+
+test('Form labels are connected to their controls after dynamic views render', () => {
+  const app = read('frontend/js/app.js');
+  assert.match(app, /function bindFieldLabels\(scope\)/);
+  assert.match(app, /label\.htmlFor = control\.id/);
+  assert.match(app, /scope\.querySelectorAll\("\.field > label, \.module-form > label"\)/);
+  assert.match(app, /bindFieldLabels\(root\)/);
+  assert.match(app, /bindFieldLabels\(\$\("#editorPanel"\)\)/);
+});
+
+test('Mobile accessibility keeps touch targets, visible keyboard focus and reduced-motion support', () => {
+  const css = read('frontend/styles.css');
+  assert.match(css, /\.small-button \{ min-height:44px; \}/);
+  assert.match(css, /\.text-link \{ min-height:44px;/);
+  assert.match(css, /:focus-visible/);
+  assert.match(css, /prefers-reduced-motion: reduce/);
+  assert.match(css, /max-width:360px/);
+  assert.match(css, /env\(safe-area-inset-bottom\)/);
 });
