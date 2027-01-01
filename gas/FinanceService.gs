@@ -91,11 +91,15 @@ function financeSupplierPayablesList_(context, payload) {
   const ledger = opReadCommitted_("SupplierPayablesLedger").filter(function (row) {
     return String(row.outlet_id) === outletId;
   });
+  const balanceBySupplier = Object.create(null);
+  ledger.forEach(function (row) {
+    const id = String(row.supplier_id);
+    balanceBySupplier[id] = (balanceBySupplier[id] || 0) + Number(row.amount_signed || 0);
+  });
   return suppliers.filter(function (supplier) {
     return String(supplier.supplier_type) === "EXTERNAL";
   }).map(function (supplier) {
-    const balance = ledger.filter(function (row) { return String(row.supplier_id) === String(supplier.supplier_id); })
-      .reduce(function (sum, row) { return sum + Number(row.amount_signed || 0); }, 0);
+    const balance = Number(balanceBySupplier[String(supplier.supplier_id)] || 0);
     return {
       supplierId: String(supplier.supplier_id), supplierName: String(supplier.supplier_name),
       phone: String(supplier.phone || ""),
