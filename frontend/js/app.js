@@ -34,7 +34,7 @@
     pendingOperation: null,
     closingWizardStep: 1,
     stockTab: "prep",
-    master: { outlets: [], employees: [], products: [], suppliers: [], agreements: [] }
+    masterLoadedAt: {}, master: { outlets: [], employees: [], products: [], suppliers: [], agreements: [] }
   };
 
   const MUTATING_ACTIONS = new Set(["auth.login","auth.logout","auth.changePassword","outlets.save","employees.save","employees.disable","products.save","products.archive","suppliers.save","suppliers.archive","agreements.save","agreements.deactivate","attendance.clockIn","attendance.clockOut","stock.plan.save","stock.receive","stock.damage.record","sales.draft.save","dailyReport.stockDisposition.save","dailyReport.submit","dailyReport.approve","dailyReport.reject","expenseCategories.save","expenses.create","supplierPayments.create","cash.movement.create","cashAdvance.request","cashAdvance.decide","cashAdvance.disburse","earnings.adjust","earnings.withdrawal.request","earnings.withdrawal.pay","earnings.withdrawal.reject","orders.create","orders.status.update","orders.cancel"]);
@@ -291,6 +291,26 @@
     });
   }
 
+  const transientReadCache = new Map();
+  const TRANSIENT_READ_CACHE_TTL_MS = 15000;
+  const MASTER_TAB_CACHE_TTL_MS = 15000;
+
+  function apiCallCached(action, payload, ttlMs) {
+    const key = action + ":" + JSON.stringify(payload || {});
+    const cached = transientReadCache.get(key);
+    if (cached && cached.data !== undefined && cached.expiresAt > Date.now()) return Promise.resolve(cached.data);
+    if (cached && cached.promise) return cached.promise;
+
+    const promise = apiCall(action, payload).then((data) => {
+      transientReadCache.set(key, { data: data, expiresAt: Date.now() + Math.max(1000, Number(ttlMs) || TRANSIENT_READ_CACHE_TTL_MS) });
+      return data;
+    }).finally(() => {
+      const current = transientReadCache.get(key);
+      if (current && current.promise === promise) transientReadCache.delete(key);
+    });
+    transientReadCache.set(key, { promise: promise, expiresAt: 0 });
+    return promise;
+  }
   async function apiCall(action, payload, suppliedRequestId) {
     const requestId = suppliedRequestId || createRequestId();
     const pending = state.pendingOperation;
@@ -348,6 +368,10 @@
         error.uncertain = error.retryable || error.appCode === "RECOVERY_REQUIRED";
         throw error;
       }
+      if (MUTATING_ACTIONS.has(action)) {
+        transientReadCache.clear();
+        state.masterLoadedAt = {};
+      }
       if (state.pendingOperation &&
           state.pendingOperation.action === action &&
           state.pendingOperation.requestId === requestId) {
@@ -384,12 +408,20 @@
     $("#addEntityButton").textContent = "+ " + meta.add;
     $("#workspaceError").textContent = "";
     closeEditor();
-    $("#entityRows").innerHTML = '<p class="muted">Memuat data…</p>';
+    const cachedAt = Number(state.masterLoadedAt[view] || 0);
+    if (cachedAt && Date.now() - cachedAt < MASTER_TAB_CACHE_TTL_MS) {
+      renderEntityRows();
+      bindFieldLabels($("#adminWorkspace"));
+      return;
+    }
+    const hasCachedRows = cachedAt > 0;
+    if (!hasCachedRows) $("#entityRows").innerHTML = '<p class="muted">Memuat data…</p>';
     try {
       const payload = view === "outlets" ? { includeInactive: true } : view === "employees" ? { status: "ALL" } : { activeOnly: false };
       const data = await apiCall(meta.action, payload);
       if (requestId !== state.masterViewRequestId || state.activeAppView !== "master-data" || state.view !== view) return;
       state.master[view] = data[meta.key] || [];
+      state.masterLoadedAt[view] = Date.now();
       state.masterVisibleCount = 40;
       if (view === "outlets") {
         state.outlets = state.master.outlets.filter((item) => item.active);
@@ -1379,7 +1411,7 @@
     const renderRequestId = state.viewRequestId;
     if (!isCurrentAppView("sales", renderRequestId)) return;
     const [productsData, draft] = await Promise.all([
-      apiCall("products.list", { activeOnly: true }),
+      apiCallCached("products.list", { activeOnly: true }),
       apiCall("sales.draft.get", { outletId: state.selectedOutletId, businessDate: state.businessDate })
     ]);
     const lines = {};
@@ -2105,7 +2137,7 @@
     if (!isCurrentAppView("orders", renderRequestId)) return;
     const [productsData, supplierData, stockData, ordersData] = await Promise.all([
       apiCall("products.list", { activeOnly: true }),
-      apiCall("suppliers.list", { activeOnly: true }),
+      apiCallCached("suppliers.list", { activeOnly: true }),
       apiCall("stock.available", { outletId: state.selectedOutletId, businessDate: state.businessDate }),
       apiCall("orders.list", { outletId: state.selectedOutletId, fromDate: "2000-01-01", toDate: "9999-12-31" })
     ]);
@@ -2268,13 +2300,15 @@
     }
   });
 
+  function reportConnectionError(error) {
+    showError($("#connectionMessage"), error.message);
+    if (error.appCode === "BACKEND_VERSION_MISMATCH") setConnection("online", "Server terhubung · backend perlu disinkronkan");
+    else setConnection("offline", error.message);
+  }
+
   $("#connectButton").addEventListener("click", async () => {
     try { await connect(); }
-    catch (error) {
-      showError($("#connectionMessage"), error.message);
-      if (error.appCode === "BACKEND_VERSION_MISMATCH") setConnection("online", "Server terhubung · backend perlu disinkronkan");
-      else setConnection("offline", error.message);
-    }
+    catch (error) { reportConnectionError(error); }
   });
 
   async function connect() {
@@ -2306,23 +2340,37 @@
   $("#loginForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     $("#loginError").textContent = "";
-    $("#loginButton").disabled = true;
+    const loginButton = $("#loginButton");
+    const originalLabel = loginButton.textContent;
+    loginButton.disabled = true;
+    loginButton.setAttribute("aria-busy", "true");
+    loginButton.textContent = "Sedang masuk…";
     try {
       const loginIdentifier = $("#loginIdentifier").value.trim();
       const password = $("#loginPassword").value;
       const response = await state.api.request("auth.login", { loginIdentifier, password });
       if (!response.ok) throw new Error(response.error && response.error.message);
+      let bootstrapData = response.data;
+
+      // Updated GAS returns the session, profile and outlet context in the login response.
+      // Fall back to app.bootstrap while an older GAS deployment is still active.
+      if (!bootstrapData || !bootstrapData.appVersion || !Array.isArray(bootstrapData.outlets)) {
+        const boot = await state.api.request("app.bootstrap", {}, response.data.sessionToken);
+        if (!boot.ok) throw new Error(boot.error && boot.error.message);
+        bootstrapData = boot.data;
+      }
+
+      assertBackendCompatibility(bootstrapData);
       state.sessionToken = response.data.sessionToken;
       localStorage.setItem("lapak.sessionToken", state.sessionToken);
       $("#loginPassword").value = "";
-      const boot = await state.api.request("app.bootstrap", {}, state.sessionToken);
-      if (!boot.ok) throw new Error(boot.error && boot.error.message);
-      assertBackendCompatibility(boot.data);
-      showDashboard(boot.data);
+      showDashboard(bootstrapData);
     } catch (error) {
       showError($("#loginError"), error.message);
     } finally {
-      $("#loginButton").disabled = false;
+      loginButton.disabled = false;
+      loginButton.removeAttribute("aria-busy");
+      loginButton.textContent = originalLabel;
     }
   });
 
@@ -2420,6 +2468,14 @@
     }
   });
 
+  // Warm up the GAS bridge while the login screen is being read.
+  // The visible retry button remains available when the device is offline.
+  const startAutoConnect = () => connect().catch(reportConnectionError);
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", startAutoConnect, { once: true });
+  } else {
+    startAutoConnect();
+  }
   if ("serviceWorker" in navigator && location.protocol === "https:") {
     window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
   }
