@@ -648,3 +648,17 @@ test('Admin attendance dashboard limits the default list to the last 30 days wit
   assert.match(staff, /30 hari terakhir/);
   assert.doesNotMatch(staff, /fromDate: "2000-01-01"/);
 });
+
+test('Admin Master Data supports client-side search and active/inactive filtering without changing API actions', () => {
+  const html = read('frontend/index.html');
+  const app = read('frontend/js/app.js');
+  const css = read('frontend/styles.css');
+  assert.match(html, /id="masterSearch"/);
+  assert.match(html, /id="masterStatusFilter"/);
+  assert.match(html, /id="masterResultCount"/);
+  assert.match(app, /const allRows = state\.master\[state\.view\] \|\| \[\]/);
+  assert.match(app, /toLocaleLowerCase\("id"\)\.includes\(query\)/);
+  assert.match(app, /statusFilter === "INACTIVE"/);
+  assert.match(app, /#masterSearch/);
+  assert.match(css, /\.master-list-toolbar/);
+});
