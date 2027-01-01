@@ -963,3 +963,22 @@ input:focus, select:focus, textarea:focus { border-color: #d28a68; box-shadow: 0
   .staff-overview { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .staff-overview .metric:last-child { grid-column:1 / -1; }
 }
+
+/* Master data finder */
+.master-list-toolbar {
+  display:grid; grid-template-columns:minmax(240px,1fr) minmax(170px,220px) auto;
+  align-items:end; gap:10px; margin:14px 0 12px; padding:12px;
+  border:1px solid #e6eaf0; border-radius:14px; background:#fff;
+}
+.master-list-toolbar .field { display:grid; gap:5px; min-width:0; }
+.master-list-toolbar label { font-size:11px; }
+.master-list-toolbar input, .master-list-toolbar select { min-height:42px; }
+.master-result-count { padding:0 3px 11px; color:var(--muted); font-size:11px; white-space:nowrap; }
+@media (max-width:760px) {
+  .master-list-toolbar { grid-template-columns:minmax(0,1fr) minmax(125px,.75fr); gap:9px; padding:10px; }
+  .master-list-toolbar .field { min-width:0; }
+  .master-result-count { grid-column:1 / -1; padding:0 2px; }
+}
+@media (max-width:390px) {
+  .master-list-toolbar { grid-template-columns:1fr; }
+}
