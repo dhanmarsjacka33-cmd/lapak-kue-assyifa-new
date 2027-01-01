@@ -676,3 +676,43 @@ test('Admin finance keeps balances separate and groups actions into a responsive
   assert.match(finance, /expenses\.create/);
   assert.match(css, /\.finance-action-grid\s*\{/);
 });
+
+test('Employee home prioritizes attendance and shows a localized outlet status', () => {
+  const app = read('frontend/js/app.js');
+  const start = app.indexOf('  async function renderEmployeeHome(root) {');
+  const end = app.indexOf('  async function renderEmployeeAttendance(', start);
+  const home = app.slice(start,end);
+  assert.match(home, /dayStatusLabels/);
+  assert.match(home, /dayStatusText/);
+  assert.match(home, /employeeHero\.before\(attendanceCard\)/);
+  assert.match(home, /Absensi hari ini/);
+  assert.match(home, /PENGHASILAN SAYA/);
+  assert.doesNotMatch(home, /reportStatus/);
+});
+
+test('Employee stock context is applied before saving and tabs expose accessible state', () => {
+  const app = read('frontend/js/app.js');
+  const start = app.indexOf('  async function renderEmployeeStock(root) {');
+  const end = app.indexOf('  async function renderEmployeeSales(', start);
+  const stock = app.slice(start,end);
+  assert.match(stock, /id="stockContextForm"/);
+  assert.match(stock, /\$\("#stockContextForm"\)\.addEventListener\("submit"/);
+  assert.match(stock, /state\.selectedOutletId = form\.querySelector\('\[name="outletId"\]'\)\.value/);
+  assert.match(stock, /aria-pressed/);
+  assert.match(stock, /id="stockPanelPrep"/);
+  assert.match(stock, /id="stockPanelReceive"/);
+  assert.match(stock, /id="stockPanelLeftover"/);
+  assert.match(stock, /stock\.plan\.save/);
+  assert.match(stock, /stock\.receive/);
+  assert.match(stock, /stock\.damage\.record/);
+});
+
+test('Employee closing wizard announces the active step to assistive technology', () => {
+  const app = read('frontend/js/app.js');
+  const start = app.indexOf('  function activateClosingStep(step) {');
+  const end = app.indexOf('  function renderEmployeeAdvance(', start);
+  const closing = app.slice(start,end);
+  assert.match(closing, /setAttribute\("aria-current", "step"\)/);
+  assert.match(closing, /setAttribute\("aria-pressed", String\(current\)\)/);
+  assert.match(closing, /dailyReport\.submit/);
+});
