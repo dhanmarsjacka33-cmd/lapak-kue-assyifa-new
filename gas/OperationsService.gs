@@ -4,18 +4,33 @@
  */
 
 function opCommittedRequestMap_() {
+  const runtimeCache = typeof DB_RUNTIME_CACHE_ !== "undefined" ? DB_RUNTIME_CACHE_ : null;
+  if (runtimeCache && runtimeCache.committedRequestMap) return runtimeCache.committedRequestMap;
+
   const committedIds = {};
   dbReadObjects_("RequestIdempotency").forEach(function (row) {
     if (row.status === "COMMITTED") committedIds[String(row.request_id)] = true;
   });
+  if (runtimeCache) runtimeCache.committedRequestMap = committedIds;
   return committedIds;
 }
 
 function opReadCommitted_(tableName) {
+  const runtimeCache = typeof DB_RUNTIME_CACHE_ !== "undefined" ? DB_RUNTIME_CACHE_ : null;
+  const committedTables = runtimeCache && runtimeCache.committedTables;
+  if (committedTables && Object.prototype.hasOwnProperty.call(committedTables, tableName)) {
+    return committedTables[tableName].map(function (row) { return Object.assign({}, row); });
+  }
+
   const committedIds = opCommittedRequestMap_();
-  return dbReadObjects_(tableName).filter(function (row) {
-    return row.request_id && committedIds[String(row.request_id)];
-  });
+  const rows = dbReadObjects_(tableName);
+  const committedRows = [];
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i];
+    if (row.request_id && committedIds[String(row.request_id)]) committedRows.push(row);
+  }
+  if (committedTables) committedTables[tableName] = committedRows;
+  return committedRows.map(function (row) { return Object.assign({}, row); });
 }
 
 function opEnsureOutletDay_(context, outletId, businessDate) {
