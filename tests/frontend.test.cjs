@@ -537,8 +537,8 @@ test('frontend blocks an outdated GAS backend before opening operational views',
   assert.match(app, /BACKEND_VERSION_MISMATCH/);
   assert.match(app, /error\.apiAction = action/);
   assert.match(app, /Backend GAS tidak memiliki route aktif untuk action/);
-  assert.match(sw, /lapak-kue-assyifa-shell-v0\.5\.5/);
-  assert.match(index, /Operasional v0\.5\.5/);
+  assert.match(sw, /lapak-kue-assyifa-shell-v0\.6\.0/);
+  assert.match(index, /Operasional v0\.6\.0/);
 });
 
 test('backend route mismatch no longer uses the misleading authentication/database placeholder', () => {
@@ -584,4 +584,34 @@ test('PWA app shell serves cached assets immediately and keeps operational text 
   assert.ok(css.includes('font-size: 14px'));
   assert.ok(css.includes('.nav-button { font-size: 13px; }'));
   assert.ok(css.includes('.small-button { min-height: 42px; font-size: 12px; }'));
+});
+
+test('v0.6 shell keeps role-aware navigation, contextual page headings and accessible active states', () => {
+  const html = read('frontend/index.html');
+  const app = read('frontend/js/app.js');
+  const css = read('frontend/styles.css');
+  assert.match(html, /id="pageWelcome"/);
+  assert.match(html, /class="nav-group"/);
+  assert.match(html, /data-app-view="master-data"><span class="nav-icon"/);
+  assert.match(html, /aria-label="Navigasi utama Admin"/);
+  assert.match(html, /aria-label="Navigasi utama Karyawan"/);
+  assert.match(app, /button\.setAttribute\("aria-current", "page"\)/);
+  assert.match(app, /#pageWelcome/);
+  assert.match(app, /const overflowViews = isAdmin/);
+  assert.match(css, /Lapak Assyifa UI System v0\.6/);
+  assert.match(css, /\.nav-group\s*\{/);
+  assert.match(css, /\.bottom-nav button\.active/);
+});
+
+test('dashboard pages use one clear heading while other pages use their own module heading', () => {
+  const app = read('frontend/js/app.js');
+  const adminStart = app.indexOf('  async function renderAdminDashboard(root) {');
+  const adminEnd = app.indexOf('\n  async function renderEmployeeHome(', adminStart);
+  const employeeStart = adminEnd;
+  const employeeEnd = app.indexOf('\n  async function renderEmployeeAttendance(', employeeStart);
+  assert.ok(adminStart >= 0 && adminEnd > adminStart);
+  assert.ok(employeeStart >= 0 && employeeEnd > employeeStart);
+  assert.doesNotMatch(app.slice(adminStart,adminEnd), /moduleHeader\("Dashboard seluruh lapak"/);
+  assert.doesNotMatch(app.slice(employeeStart,employeeEnd), /moduleHeader\("Aktivitas hari ini"/);
+  assert.match(app, /const dashboardView = view === "admin-dashboard" \|\| view === "employee-home"/);
 });
