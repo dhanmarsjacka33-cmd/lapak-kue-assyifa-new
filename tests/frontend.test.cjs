@@ -537,8 +537,8 @@ test('frontend blocks an outdated GAS backend before opening operational views',
   assert.match(app, /BACKEND_VERSION_MISMATCH/);
   assert.match(app, /error\.apiAction = action/);
   assert.match(app, /Backend GAS tidak memiliki route aktif untuk action/);
-  assert.match(sw, /lapak-kue-assyifa-shell-v0\.6\.1/);
-  assert.match(index, /Operasional v0\.6\.1/);
+  assert.match(sw, /lapak-kue-assyifa-shell-v0\.6\.2/);
+  assert.match(index, /Operasional v0\.6\.2/);
 });
 
 test('backend route mismatch no longer uses the misleading authentication/database placeholder', () => {
@@ -577,7 +577,7 @@ test('Independent page requests run concurrently and session restore skips redun
 test('PWA app shell serves cached assets immediately and keeps operational text readable', () => {
   const sw = read('frontend/sw.js');
   const css = read('frontend/styles.css');
-  assert.ok(sw.includes('v0.6.1'));
+  assert.ok(sw.includes('v0.6.2'));
   assert.ok(sw.includes('caches.match(event.request)'));
   assert.ok(sw.includes('event.waitUntil(updatePromise.catch'));
   assert.ok(css.includes('.module-form input, .module-form select, .module-form textarea'));
@@ -657,7 +657,8 @@ test('Admin Master Data supports client-side search and active/inactive filterin
   assert.match(html, /id="masterStatusFilter"/);
   assert.match(html, /id="masterResultCount"/);
   assert.match(app, /const allRows = state\.master\[state\.view\] \|\| \[\]/);
-  assert.match(app, /toLocaleLowerCase\("id"\)\.includes\(query\)/);
+  assert.match(app, /getMasterSearchText\(row\)\.includes\(query\)/);
+  assert.match(app, /toLocaleLowerCase\("id"\)/);
   assert.match(app, /statusFilter === "INACTIVE"/);
   assert.match(app, /#masterSearch/);
   assert.match(css, /\.master-list-toolbar/);
@@ -784,4 +785,24 @@ test('read-only menu requests have a bounded retryable timeout while mutations r
   assert.match(api, /this\.bridge\.request\(envelope, options \|\| \{\}\)/);
   assert.match(bridge, /Number\(options\.timeoutMs\) \|\| this\.timeoutMs/);
   assert.match(bridge, /error\.uncertain = options\.uncertain === true/);
+});
+
+
+test('master-data lists render in bounded batches and avoid rebuilding the full DOM on every search keystroke', () => {
+  const app = read('frontend/js/app.js');
+  const html = read('frontend/index.html');
+  assert.match(app, /MASTER_ROWS_PER_PAGE = 40/);
+  assert.match(app, /rows\.slice\(0, state\.masterVisibleCount\)/);
+  assert.match(app, /masterVisibleCount \+= MASTER_ROWS_PER_PAGE/);
+  assert.match(app, /new WeakMap\(\)/);
+  assert.match(app, /setTimeout\(\(\) => renderEntityRows\(true\), 160\)/);
+  assert.match(html, /id="masterLoadMoreButton"/);
+  assert.match(html, /master-load-more-wrap/);
+});
+
+test('master-data tab changes reset visible rows and never expose an unbounded result render', () => {
+  const app = read('frontend/js/app.js');
+  assert.match(app, /state\.masterVisibleCount = 40;\s*state\.view = view/);
+  assert.match(app, /state\.masterVisibleCount = 40;/);
+  assert.match(app, /if \(loadMore\) \{[\s\S]*?loadMore\.hidden = remaining <= 0/);
 });
