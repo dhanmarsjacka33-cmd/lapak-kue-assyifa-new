@@ -215,14 +215,18 @@ test('GAS release archive filename derives from APP_VERSION instead of a hard-co
   assert.doesNotMatch(workflow, /lapak-kue-assyifa-gas-v0\.5\.2-/);
 });
 
-test('backend version and PWA shell cache version stay aligned', () => {
-  const backendConfig = vm.runInNewContext(fs.readFileSync(path.join(root, 'gas/Config.gs'), 'utf8') + '\nAPP_CONFIG', {});
+test('frontend shell and cache versions agree while backend compatibility remains explicit', () => {
+  const frontendConfig = fs.readFileSync(path.join(root, 'frontend/js/config.js'), 'utf8');
   const serviceWorker = fs.readFileSync(path.join(root, 'frontend/sw.js'), 'utf8');
   const cacheVersion = serviceWorker.match(/const CACHE_NAME = "lapak-kue-assyifa-shell-v([^"]+)"/);
+  const visibleVersion = fs.readFileSync(path.join(root, 'frontend/index.html'), 'utf8').match(/Operasional v([0-9.]+)/);
+  const requiredBackendVersion = frontendConfig.match(/REQUIRED_BACKEND_VERSION:\s*"([^"]+)"/);
   assert.ok(cacheVersion, 'PWA shell cache must carry an explicit version');
-  assert.equal(cacheVersion[1], backendConfig.APP_VERSION);
-  const index = fs.readFileSync(path.join(root, 'frontend/index.html'), 'utf8');
-  assert.ok(index.includes('Operasional v' + backendConfig.APP_VERSION), 'visible frontend version must match backend version');
+  assert.ok(visibleVersion, 'visible app version must be present');
+  assert.equal(cacheVersion[1], visibleVersion[1], 'PWA shell cache and visible frontend versions must match');
+  assert.ok(requiredBackendVersion, 'frontend must declare its minimum compatible GAS version');
+  const backendConfig = vm.runInNewContext(fs.readFileSync(path.join(root, 'gas/Config.gs'), 'utf8') + '\nAPP_CONFIG', {});
+  assert.equal(requiredBackendVersion[1], backendConfig.APP_VERSION, 'frontend compatibility gate must match backend release');
 });
 
 test('service worker caches only explicit PWA shell assets and preserves unrelated origin caches', async () => {
@@ -261,6 +265,7 @@ test('service worker caches only explicit PWA shell assets and preserves unrelat
     let intercepted = false;
     listeners.fetch({
       request: { url, method },
+      waitUntil() {},
       respondWith() { intercepted = true; }
     });
     return intercepted;
@@ -281,7 +286,7 @@ test('service worker caches only explicit PWA shell assets and preserves unrelat
   ]);
 });
 
-test('service worker refreshes shell assets from network and falls back to its own cache offline', async () => {
+test('service worker serves cached shell immediately and refreshes it in the background', async () => {
   const source = fs.readFileSync(path.join(root, 'frontend/sw.js'), 'utf8');
   const listeners = {};
   const origin = 'https://dhanmarsjacka33-cmd.github.io';
@@ -303,7 +308,10 @@ test('service worker refreshes shell assets from network and falls back to its o
   };
   vm.runInNewContext(source, {
     self, URL, Promise, Response: { error: () => ({ error: true }) },
-    caches: { open: async () => shellCache },
+    caches: {
+      open: async () => shellCache,
+      match: async () => cached
+    },
     fetch: async () => {
       networkCalls += 1;
       if (!networkOnline) throw new Error('offline');
@@ -313,23 +321,28 @@ test('service worker refreshes shell assets from network and falls back to its o
 
   async function request(url) {
     let responsePromise;
+    const background = [];
     const event = {
       request: { url, method: 'GET' },
+      waitUntil(promise) { background.push(promise); },
       respondWith(promise) { responsePromise = promise; }
     };
     listeners.fetch(event);
     assert.ok(responsePromise, 'explicit shell request must be intercepted');
-    return responsePromise;
+    const response = await responsePromise;
+    await Promise.all(background);
+    return response;
   }
 
   const onlineResponse = await request(origin + '/lapak-kue-assyifa-new/js/app.js');
-  assert.equal(onlineResponse.version, 'network-latest');
+  assert.equal(onlineResponse.version, 'cached-old', 'cached shell should be returned without waiting for the network refresh');
   assert.equal(networkCalls, 1);
   assert.equal(cacheWrites, 1);
+  assert.equal(cached.version, 'network-latest', 'network response should refresh the shell cache in the background');
 
   networkOnline = false;
   const offlineResponse = await request(origin + '/lapak-kue-assyifa-new/js/app.js');
-  assert.equal(offlineResponse.version, 'network-latest');
+  assert.equal(offlineResponse.version, 'network-latest', 'last verified cached shell should remain available offline');
   assert.equal(networkCalls, 2);
 });
 
