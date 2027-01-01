@@ -1763,10 +1763,12 @@
     const suppliersDue = payables.suppliers || [];
     root.innerHTML = moduleHeader("Keuangan dan kas", "Dompet fisik, QRIS/transfer, kas pusat, dan rekening ditampilkan terpisah.") +
       '<form id="financeContextForm" class="module-card module-form">' + moduleDateOutletFields(false) + '<button class="button button-quiet" type="submit">Muat saldo lapak</button></form>' +
-      '<div class="module-grid"><div class="metric"><small>Dompet fisik lapak</small><strong>' + money(summary.physicalWallet && summary.physicalWallet.balance) + '</strong></div>' +
+      '<div class="module-grid finance-balance-grid"><div class="metric"><small>Dompet fisik lapak</small><strong>' + money(summary.physicalWallet && summary.physicalWallet.balance) + '</strong></div>' +
       '<div class="metric"><small>QRIS/Transfer belum settle</small><strong>' + money(summary.qrisTransfer && summary.qrisTransfer.balanceAwaitingSettlement) + '</strong></div>' +
       '<div class="metric"><small>Kas pusat</small><strong>' + money(summary.centralCashBalance) + '</strong></div><div class="metric"><small>Rekening bank</small><strong>' + money(summary.bankBalance) + '</strong></div></div>' +
-      '<div class="module-card"><h4>Mutasi kas</h4><form id="cashMovementForm" class="module-form">' +
+      '<div class="section-heading"><div><h2>Pencatatan keuangan</h2><p>Pilih tindakan yang sesuai. Setiap transaksi tetap memiliki sumber uang yang jelas.</p></div></div>' +
+      '<div class="finance-action-grid">' +
+      '<div class="module-card"><h4>Mutasi kas</h4><p class="card-sub">Catat perpindahan uang antar akun atau settlement QRIS/transfer.</p><form id="cashMovementForm" class="module-form">' +
       '<div class="field"><label>Jenis mutasi</label><select name="movementType"><option value="FLOAT_IN">Kas masuk / tambah uang kecil</option><option value="CASH_REMIT_TO_CENTRAL">Setor tunai ke pusat</option><option value="CENTRAL_TRANSFER_TO_OUTLET">Transfer kas pusat ke lapak</option><option value="QRIS_TF_SETTLEMENT">QRIS/TF sudah masuk rekening</option><option value="ADMIN_ADJUSTMENT">Koreksi kas Admin</option></select></div>' +
       '<div class="inline-fields"><div class="field"><label>Nominal</label><input name="amount" type="number" min="1" step="1" required></div><div class="field"><label>Arah koreksi (khusus Admin)</label><select name="direction"><option value="IN">Uang masuk</option><option value="OUT">Uang keluar</option></select></div></div>' +
       '<div class="field"><label>Keterangan</label><input name="note" required></div><button class="button button-primary" type="submit">Simpan mutasi</button></form></div>' +
@@ -1782,7 +1784,7 @@
       '<div class="module-card"><h4>Pengeluaran operasional</h4><form id="expenseForm" class="module-form">' +
       '<div class="field"><label>Kategori</label><select name="categoryId" required>' + (categories.categories || []).map((item) => '<option value="' + escapeHtml(item.categoryId) + '">' + escapeHtml(item.name) + '</option>').join("") + '</select></div>' +
       '<div class="inline-fields"><div class="field"><label>Nominal</label><input name="amount" type="number" min="1" step="1" required></div><div class="field"><label>Dibayar dari</label><select name="paidFrom"><option value="OUTLET_WALLET">Dompet lapak</option><option value="CENTRAL_CASH">Kas pusat</option><option value="BANK">Rekening bank (transfer)</option></select></div></div>' +
-      '<div class="field"><label>Keterangan</label><input name="note" required></div><button class="button button-primary" type="submit">Simpan pengeluaran</button></form></div>' + moduleMessageHtml();
+      '<div class="field"><label>Keterangan</label><input name="note" required></div><button class="button button-primary" type="submit">Simpan pengeluaran</button></form></div></div>' + moduleMessageHtml();
     $("#financeContextForm").addEventListener("submit", (event) => {
       event.preventDefault(); state.selectedOutletId = event.currentTarget.querySelector('[name="outletId"]').value; renderAdminFinance(root);
     });
@@ -1847,16 +1849,16 @@
       '</div>' +
       '<div class="module-card"><h4>Daftar karyawan</h4><div class="data-list">' +
       (employees.employees || []).map((item) => '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(item.name) + '</strong><small>' + escapeHtml(item.loginIdentifier || "Belum memiliki akun") +
-        ' · ' + escapeHtml((item.outletNames || []).join(", ")) + ' · ' + escapeHtml(item.status) + '</small></div></div>').join("") +
+        ' · ' + escapeHtml((item.outletNames || []).join(", ")) + ' · ' + escapeHtml(item.status === "ACTIVE" ? "Aktif" : "Tidak aktif") + '</small></div></div>').join("") +
       '</div><button class="button button-quiet" type="button" data-app-view="master-data">Kelola akun dan tarif di Master Data</button></div>' +
       '<div class="module-card"><div class="card-header"><div><h4>Absensi dan kehadiran</h4><p class="card-sub">Catatan 30 hari terakhir · ' + escapeHtml(formatDate(attendanceFromDate)) + ' sampai ' + escapeHtml(formatDate(state.businessDate)) + '</p></div><span class="status-chip">' + attendances.length + ' catatan</span></div><div class="data-list">' +
       (attendances.length ? attendances.slice(0, 80).map((item) => '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(item.employeeName) + ' · ' + escapeHtml(item.outletName) + '</strong><small>' +
-        escapeHtml(formatDate(item.businessDate)) + ' · ' + escapeHtml(item.shiftType === "HALF" ? "Setengah hari" : "Sehari penuh") + ' · Masuk ' + escapeHtml(item.clockInAt) + ' · Keluar ' + escapeHtml(item.clockOutAt || "Belum") + '</small></div><span class="status-chip ' + (item.status === "COMPLETED" ? "good" : "warn") + '">' + escapeHtml(item.status) + '</span></div>').join("") :
+        escapeHtml(formatDate(item.businessDate)) + ' · ' + escapeHtml(item.shiftType === "HALF" ? "Setengah hari" : "Sehari penuh") + ' · Masuk ' + escapeHtml(item.clockInAt) + ' · Keluar ' + escapeHtml(item.clockOutAt || "Belum") + '</small></div><span class="status-chip ' + (item.status === "COMPLETED" ? "good" : "warn") + '">' + escapeHtml(item.status === "COMPLETED" ? "Selesai" : "Belum absen pulang") + '</span></div>').join("") :
         '<div class="empty-state">Belum ada absensi tercatat pada periode ini.</div>') +
       '</div></div>' +
       '<div class="module-card"><h4>Kasbon dan penarikan penghasilan</h4><div class="data-list">' +
       (requests.length ? requests.map((row) => '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(row.employeeName) + ' · ' + escapeHtml(row.type === "CASH_ADVANCE" ? "Kasbon" : "Penarikan") +
-        '</strong><small>' + money(row.amountRequested) + ' · ' + escapeHtml(row.status) + ' · ' + escapeHtml(row.note || "") + '</small></div>' +
+        '</strong><small>' + money(row.amountRequested) + ' · ' + escapeHtml(row.status === "PENDING" ? "Menunggu" : row.status === "APPROVED" ? "Disetujui" : row.status === "REJECTED" ? "Ditolak" : String(row.status || "").replace(/_/g, " ")) + ' · ' + escapeHtml(row.note || "") + '</small></div>' +
         '<div class="list-actions">' +
         (row.type === "CASH_ADVANCE" && row.status === "PENDING" ? '<button class="small-button" type="button" data-payroll-action="approve-advance" data-id="' + escapeHtml(row.requestId) + '">Setujui</button>' +
           '<button class="small-button danger" type="button" data-payroll-action="reject-advance" data-id="' + escapeHtml(row.requestId) + '">Tolak</button>' : '') +
