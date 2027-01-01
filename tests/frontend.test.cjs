@@ -615,3 +615,36 @@ test('dashboard pages use one clear heading while other pages use their own modu
   assert.doesNotMatch(app.slice(employeeStart,employeeEnd), /moduleHeader\("Aktivitas hari ini"/);
   assert.match(app, /const dashboardView = view === "admin-dashboard" \|\| view === "employee-home"/);
 });
+
+test('Admin dashboard translates operational states and exposes an actionable outlet status overview', () => {
+  const app = read('frontend/js/app.js');
+  const start = app.indexOf('  async function renderAdminDashboard(root) {');
+  const end = app.indexOf('  async function renderEmployeeHome(', start);
+  const dashboard = app.slice(start,end);
+  assert.match(dashboard, /outlet-status-overview/);
+  assert.match(dashboard, /Sedang beroperasi/);
+  assert.match(dashboard, /Sudah ditutup/);
+  assert.match(dashboard, /Belum dibuka/);
+  assert.match(dashboard, /statusLabels/);
+});
+
+test('Admin report list groups report statuses and gives review detail a clear close action', () => {
+  const app = read('frontend/js/app.js');
+  assert.match(app, /dailyReportSummary/);
+  assert.match(app, /report-summary-item is-waiting/);
+  assert.match(app, /Menunggu pemeriksaan/);
+  assert.match(app, /Perlu koreksi/);
+  assert.match(app, /closeReportReview/);
+  assert.match(app, /Tinjau laporan/);
+});
+
+test('Admin attendance dashboard limits the default list to the last 30 days without deleting history', () => {
+  const app = read('frontend/js/app.js');
+  const start = app.indexOf('  async function renderAdminStaff(root) {');
+  const end = app.indexOf('  async function renderOrdersPlaceholder(', start);
+  const staff = app.slice(start,end);
+  assert.match(staff, /Date\.UTC\(dateParts\[0\], dateParts\[1\] - 1, dateParts\[2\] - 29\)/);
+  assert.match(staff, /attendance\.list", \{ fromDate: attendanceFromDate, toDate: state\.businessDate \}\)/);
+  assert.match(staff, /30 hari terakhir/);
+  assert.doesNotMatch(staff, /fromDate: "2000-01-01"/);
+});
