@@ -430,18 +430,18 @@ test('finance and payroll services are present and routed', () => {
 test('employee dashboard summary avoids admin-only finance aggregation and never falls back to all outlets', () => {
   const finance = fs.readFileSync(path.join(root, 'gas/FinanceService.gs'), 'utf8');
   const start = finance.indexOf('function financeDashboardSummary_(context, payload) {');
-  const end = finance.indexOf('\\n\\nfunction financeProfitForOutletPeriod_', start);
+  const end = finance.indexOf('\n\nfunction financeProfitForOutletPeriod_', start);
   assert.ok(start >= 0 && end > start, 'Dashboard summary function must be present');
   const summary = finance.slice(start, end);
   const employeeStart = summary.indexOf('if (String(context.user.role) === "EMPLOYEE") {');
   const adminPathStart = summary.indexOf('if (outletId) assertOutletAccess_(context, outletId);');
   assert.ok(employeeStart >= 0 && adminPathStart > employeeStart, 'Employee path must return before Admin aggregation');
   const employeePath = summary.slice(employeeStart, adminPathStart);
-  assert.match(employeePath, /payrollEmployeeOutlet_\\(context\\.user\\.employee_id\\)/);
-  assert.match(employeePath, /assertOutletAccess_\\(context, outletId\\)/);
-  assert.match(employeePath, /myEarningsBalance: payrollEmployeeBalance_\\(context\\.user\\.employee_id\\)/);
+  assert.match(employeePath, /payrollEmployeeOutlet_\(context\.user\.employee_id\)/);
+  assert.match(employeePath, /assertOutletAccess_\(context, outletId\)/);
+  assert.match(employeePath, /myEarningsBalance: payrollEmployeeBalance_\(context\.user\.employee_id\)/);
   assert.doesNotMatch(employeePath, /financeProfitForOutletPeriod_|CENTRAL_CASH|QRIS_CLEARING|DailyReports/);
-  assert.doesNotMatch(employeePath, /dbReadObjects_\\("Outlets"\\)\\.filter/);
+  assert.doesNotMatch(employeePath, /dbReadObjects_\("Outlets"\)\.filter/);
 });
 
 test('API actions, contract and router are synchronized', () => {
