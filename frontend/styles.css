@@ -1100,3 +1100,29 @@ input:focus, select:focus, textarea:focus { border-color: #d28a68; box-shadow: 0
   .context-card { padding:11px; }
   .context-card .button { width:100%; min-width:0; }
 }
+
+
+/* Stage 5 accessibility baseline: comfortable targets and small-screen stability. */
+.small-button { min-height:44px; }
+.text-link { min-height:44px; padding-right:10px; padding-left:10px; }
+.outlet-card-actions .small-button { min-height:44px; }
+.attention-row .small-button { min-height:44px; }
+.stock-tab { min-height:44px; }
+.wizard-actions .button { min-height:46px; }
+.form-actions .button, .editor-actions .button { min-height:46px; }
+.form-error[role="alert"]:not(:empty) { margin:8px 0; padding:10px 12px; border-radius:10px; background:#fff2f0; }
+[aria-current="page"] { scroll-margin-top:84px; }
+
+@media (max-width:360px) {
+  .topbar-actions { gap:5px; }
+  .connection-pill { max-width:84px; overflow:hidden; text-overflow:ellipsis; }
+  .main-content { padding-right:10px; padding-left:10px; }
+  .module-card { padding:12px; }
+  .metric { padding:10px; }
+  .metric small { font-size:10px; }
+  .metric strong { font-size:16px; }
+  .report-summary-item { flex-direction:column; align-items:flex-start; justify-content:center; gap:5px; }
+  .report-summary-item strong { font-size:16px; }
+  .closing-stepper .step { font-size:8px; }
+  .closing-stepper .step .step-num { width:22px; height:22px; }
+}
