@@ -896,8 +896,19 @@
     const grossSales = Number(data.totals && data.totals.grossSales || outlets.reduce((sum, item) => sum + Number(item.grossSales || 0), 0));
     const operatingProfit = Number(data.totals && data.totals.operatingProfit || 0);
     const cashConsolidated = Number(data.totals && data.totals.cashConsolidated || 0);
-    const pendingCount = Number(data.pendingReports || pending.length);
+    const pendingCount = Number(data.pendingReports !== undefined ? data.pendingReports : pending.length);
+    const openOutlets = outlets.filter((item) => String(item.dayStatus) === "OPEN").length;
+    const closedOutlets = outlets.filter((item) => String(item.dayStatus) === "CLOSED").length;
+    const notStartedOutlets = outlets.filter((item) => !item.dayStatus || String(item.dayStatus) === "NOT_OPEN").length;
     root.innerHTML =
+      '<section class="outlet-status-overview" aria-label="Status operasional lapak hari ini">' +
+        '<div class="outlet-status-overview-heading"><strong>Status lapak hari ini</strong><small>' + outlets.length + ' lapak aktif</small></div>' +
+        '<div class="outlet-status-overview-items">' +
+          '<div class="outlet-status-item is-open"><span class="status-indicator"></span><strong>' + openOutlets + '</strong><small>Beroperasi</small></div>' +
+          '<div class="outlet-status-item is-closed"><span class="status-indicator"></span><strong>' + closedOutlets + '</strong><small>Sudah tutup</small></div>' +
+          '<div class="outlet-status-item is-pending"><span class="status-indicator"></span><strong>' + notStartedOutlets + '</strong><small>Belum dibuka</small></div>' +
+        '</div>' +
+      '</section>' +
       '<section class="attention-section">' +
         '<div class="section-heading"><div><h2>Perlu perhatian</h2><p>Antrean yang membutuhkan pemeriksaan Admin.</p></div>' +
         '<button class="text-link" type="button" data-app-view="reports">Lihat semua laporan</button></div>' +
@@ -920,16 +931,18 @@
       '</div>' +
       '<div class="section-heading"><div><h2>Monitoring lapak</h2><p>Bandingkan penjualan, laba sementara, dompet, dan status operasional.</p></div></div>' +
       (outlets.length ? '<div class="outlet-grid">' + outlets.map((item) => {
-        const status = String(item.dayStatus || "Belum dibuka");
-        const badge = /complete|closed|approved/i.test(status) ? "good" : (/open|pending|waiting/i.test(status) ? "warn" : "");
+        const rawStatus = String(item.dayStatus || "NOT_OPEN");
+        const statusLabels = { NOT_OPEN: "Belum dibuka", OPEN: "Sedang beroperasi", CLOSED: "Sudah ditutup", SUBMITTED: "Menunggu pemeriksaan", APPROVED: "Disetujui" };
+        const status = statusLabels[rawStatus] || rawStatus.replace(/_/g, " ").toLocaleLowerCase("id");
+        const badge = rawStatus === "CLOSED" || rawStatus === "APPROVED" ? "good" : (rawStatus === "OPEN" || rawStatus === "SUBMITTED" ? "warn" : "");
         return '<article class="outlet-card"><div class="outlet-top"><div><strong class="outlet-name">' + escapeHtml(item.outletName) +
-          '</strong><small class="outlet-address">' + Number(item.stockUnits || 0) + ' unit stok tersedia</small></div><span class="status-chip ' + badge + '">' + escapeHtml(status) + '</span></div>' +
+          '</strong><small class="outlet-address">' + Number(item.stockUnits || 0) + ' unit stok tersedia · ' + Number(item.productsInStock || 0) + ' produk</small></div><span class="status-chip ' + badge + '">' + escapeHtml(status) + '</span></div>' +
           '<div class="outlet-stats"><div><small class="outlet-stat-label">Penjualan</small><strong class="outlet-stat-value">' + money(item.grossSales) + '</strong></div>' +
           '<div><small class="outlet-stat-label">Laba sementara</small><strong class="outlet-stat-value">' + money(item.profit && item.profit.operatingProfit || 0) + '</strong></div>' +
           '<div><small class="outlet-stat-label">Dompet fisik</small><strong class="outlet-stat-value">' + money(item.physicalWallet) + '</strong></div></div>' +
           '<div class="outlet-card-actions"><button class="small-button" type="button" data-app-view="reports">Lihat laporan</button></div></article>';
       }).join("") + '</div>' : '<div class="empty-state"><strong>Belum ada lapak aktif.</strong><p>Tambahkan lapak di Master Data untuk memulai pengaturan usaha.</p><button class="button button-primary" type="button" data-app-view="master-data">Tambah lapak</button></div>') +
-      '<div class="section-heading"><div><h2>Angka pembentuk</h2><p>Saldo, modal, kewajiban, dan laba ditampilkan terpisah.</p></div></div>' +
+      '<div class="section-heading supporting-heading"><div><h2>Rincian saldo dan biaya</h2><p>Komponen pembentuk kas dan laba, bukan tambahan aset baru.</p></div></div>' +
       '<div class="module-grid supporting-metrics">' +
         '<div class="metric"><small>QRIS/Transfer belum settle</small><strong>' + money(data.totals && data.totals.qrisTransferAwaitingSettlement || 0) + '</strong></div>' +
         '<div class="metric"><small>Modal Beli Putus</small><strong>' + money(data.totals && data.totals.buyPutusCapitalCost || 0) + '</strong></div>' +
@@ -1561,11 +1574,26 @@
       const result = await apiCall("reports.daily.list", filter);
       const reports = result.reports || [];
       const root = $("#adminModuleRoot");
-      root.querySelector("#dailyReportRows").innerHTML = reports.length ? reports.map((row) =>
-        '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(row.outletName) + ' · ' + escapeHtml(formatDate(row.businessDate)) +
-        '</strong><small>Revisi ' + row.revision + ' · ' + escapeHtml(row.status) + ' · ' + money(row.grossSalesAmount) + '</small></div>' +
-        '<button class="small-button" type="button" data-review-report="' + escapeHtml(row.reportId) + '" data-outlet="' + escapeHtml(row.outletId) + '" data-date="' + escapeHtml(row.businessDate) + '">Periksa</button></div>'
-      ).join("") : '<div class="empty-state">Tidak ada laporan pada filter ini.</div>';
+      const statusCounts = {
+        submitted: reports.filter((row) => row.status === "SUBMITTED").length,
+        rejected: reports.filter((row) => row.status === "REJECTED").length,
+        approved: reports.filter((row) => row.status === "APPROVED").length
+      };
+      root.querySelector("#dailyReportSummary").innerHTML =
+        '<div class="report-summary-item is-waiting"><strong>' + statusCounts.submitted + '</strong><span>Menunggu</span></div>' +
+        '<div class="report-summary-item is-revision"><strong>' + statusCounts.rejected + '</strong><span>Perlu koreksi</span></div>' +
+        '<div class="report-summary-item is-approved"><strong>' + statusCounts.approved + '</strong><span>Disetujui</span></div>';
+      root.querySelector("#dailyReportRows").innerHTML = reports.length ? reports.map((row) => {
+        const statusMeta = {
+          SUBMITTED: { label: "Menunggu pemeriksaan", tone: "warn" },
+          REJECTED: { label: "Perlu koreksi", tone: "danger" },
+          APPROVED: { label: "Disetujui", tone: "good" }
+        }[row.status] || { label: String(row.status || "Status tidak diketahui").replace(/_/g, " "), tone: "" };
+        return '<article class="report-list-row"><div class="report-list-main"><div class="report-list-heading"><strong>' + escapeHtml(row.outletName) +
+          '</strong><span class="status-chip ' + statusMeta.tone + '">' + escapeHtml(statusMeta.label) + '</span></div>' +
+          '<small>' + escapeHtml(formatDate(row.businessDate)) + ' · Revisi ' + Number(row.revision || 1) + ' · Penjualan ' + money(row.grossSalesAmount) + '</small></div>' +
+          '<button class="small-button" type="button" data-review-report="' + escapeHtml(row.reportId) + '" data-outlet="' + escapeHtml(row.outletId) + '" data-date="' + escapeHtml(row.businessDate) + '">Tinjau laporan</button></article>';
+      }).join("") : '<div class="empty-state">Tidak ada laporan pada filter ini.</div>';
       root.querySelectorAll("[data-review-report]").forEach((button) => button.addEventListener("click", async () => {
         try {
           const detail = await apiCall("dailyReport.review", { outletId: button.dataset.outlet, businessDate: button.dataset.date });
@@ -1578,7 +1606,7 @@
           const cash = snap.cashReconciliation || {};
           const payment = snap.paymentTotals || {};
           const lines = snap.lines || [];
-          panel.innerHTML = '<h4>' + escapeHtml(button.dataset.date) + ' · ' + escapeHtml(detail.status) + '</h4>' +
+          panel.innerHTML = '<div class="report-review-heading"><div><p class="eyebrow">TINJAUAN LAPORAN</p><h4>' + escapeHtml(button.dataset.date) + ' · ' + escapeHtml(detail.status) + '</h4></div><button class="small-button" type="button" id="closeReportReview">Tutup rincian</button></div>' +
             '<div class="module-grid"><div class="metric"><small>Penjualan</small><strong>' + money(snap.grossSalesAmount) + '</strong></div>' +
             '<div class="metric"><small>Jumlah terjual</small><strong>' + Number(snap.totalQtySold || 0) + '</strong></div>' +
             '<div class="metric"><small>Tunai</small><strong>' + money(payment.CASH) + '</strong></div>' +
@@ -1611,6 +1639,8 @@
               '</div>' : '') +
             '<div class="field"><label>Catatan Admin</label><textarea id="adminReportNote" placeholder="Wajib bila ada selisih retur."></textarea></div>' +
             (detail.status === "SUBMITTED" ? '<div class="form-actions"><button class="button button-primary" type="button" id="approveReportButton">Setujui laporan</button><button class="button button-quiet" type="button" id="rejectReportButton">Minta koreksi</button></div>' : '<div class="callout">Laporan tidak lagi menunggu persetujuan.</div>');
+            const closeReview = panel.querySelector("#closeReportReview");
+            if (closeReview) closeReview.addEventListener("click", () => panel.classList.add("hidden"));
             const productFilter = panel.querySelector("#reportProductFilter");
             const supplierFilter = panel.querySelector("#reportSupplierFilter");
             const procurementFilter = panel.querySelector("#reportProcurementFilter");
@@ -1654,7 +1684,9 @@
       '<div class="inline-fields"><div class="field"><label>Dari tanggal</label><input name="fromDate" type="date" value="' + escapeHtml(filter.fromDate) + '" required></div><div class="field"><label>Sampai tanggal</label><input name="toDate" type="date" value="' + escapeHtml(filter.toDate) + '" required></div></div>' +
       '<div class="inline-fields"><div class="field"><label>Lapak</label><select name="outletId"><option value="">Semua lapak</option>' + state.outlets.map((outlet) => '<option value="' + escapeHtml(outlet.outletId) + '">' + escapeHtml(outlet.outletName) + '</option>').join("") + '</select></div>' +
       '<div class="field"><label>Status</label><select name="status"><option value="">Semua status</option><option value="SUBMITTED">Menunggu pemeriksaan</option><option value="REJECTED">Perlu koreksi</option><option value="APPROVED">Disetujui</option></select></div></div>' +
-      '<button class="button button-primary" type="submit">Terapkan filter</button></form><div id="dailyReportRows" class="data-list"><div class="empty-state">Memuat laporan…</div></div></div>' +
+      '<button class="button button-primary" type="submit">Terapkan filter</button></form>' +
+      '<div class="report-summary-strip" id="dailyReportSummary" aria-live="polite"></div>' +
+      '<div id="dailyReportRows" class="report-list"><div class="empty-state">Memuat laporan…</div></div></div>' +
       '<div id="reportReviewPanel" class="module-card hidden"></div>' +
       '<div class="module-card"><h4>Laporan supplier Titip Jual</h4><form id="supplierReportForm" class="module-form">' +
       '<div class="field"><label>Supplier</label><select name="supplierId" required>' + externalSuppliers.map((item) => '<option value="' + escapeHtml(item.supplierId) + '">' + escapeHtml(item.name) + '</option>').join("") + '</select></div>' +
@@ -1771,20 +1803,30 @@
   }
 
   async function renderAdminStaff(root) {
+    const dateParts = state.businessDate.split("-").map(Number);
+    const attendanceFromDate = new Date(Date.UTC(dateParts[0], dateParts[1] - 1, dateParts[2] - 29)).toISOString().slice(0, 10);
     const [employeesData, requestData, attendanceData] = await Promise.all([
       apiCall("employees.list", { status: "ALL" }),
       apiCall("payroll.requests.list", { status: "ALL" }),
-      apiCall("attendance.list", { fromDate: "2000-01-01", toDate: state.businessDate })
+      apiCall("attendance.list", { fromDate: attendanceFromDate, toDate: state.businessDate })
     ]);
     const employees = employeesData;
     const requests = requestData.requests || [];
     const attendances = attendanceData.attendances || [];
-    root.innerHTML = moduleHeader("Administrasi karyawan", "Profil, penyesuaian penghasilan, kasbon dan penarikan.") +
+    const activeEmployees = (employees.employees || []).filter((item) => item.status === "ACTIVE").length;
+    const pendingRequests = requests.filter((item) => item.status === "PENDING").length;
+    const openAttendances = attendances.filter((item) => item.status === "OPEN").length;
+    root.innerHTML = moduleHeader("Administrasi karyawan", "Kelola orang, kehadiran, dan permintaan pembayaran dari satu tempat.") +
+      '<div class="module-grid staff-overview">' +
+        '<div class="metric"><small>Karyawan aktif</small><strong>' + activeEmployees + '</strong><span class="metric-foot">Dari ' + (employees.employees || []).length + ' akun</span></div>' +
+        '<div class="metric"><small>Permintaan menunggu</small><strong>' + pendingRequests + '</strong><span class="metric-foot">Kasbon dan penarikan</span></div>' +
+        '<div class="metric"><small>Belum absen pulang</small><strong>' + openAttendances + '</strong><span class="metric-foot">30 hari terakhir</span></div>' +
+      '</div>' +
       '<div class="module-card"><h4>Daftar karyawan</h4><div class="data-list">' +
       (employees.employees || []).map((item) => '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(item.name) + '</strong><small>' + escapeHtml(item.loginIdentifier || "Belum memiliki akun") +
         ' · ' + escapeHtml((item.outletNames || []).join(", ")) + ' · ' + escapeHtml(item.status) + '</small></div></div>').join("") +
       '</div><button class="button button-quiet" type="button" data-app-view="master-data">Kelola akun dan tarif di Master Data</button></div>' +
-      '<div class="module-card"><h4>Absensi dan kehadiran</h4><div class="data-list">' +
+      '<div class="module-card"><div class="card-header"><div><h4>Absensi dan kehadiran</h4><p class="card-sub">Catatan 30 hari terakhir · ' + escapeHtml(formatDate(attendanceFromDate)) + ' sampai ' + escapeHtml(formatDate(state.businessDate)) + '</p></div><span class="status-chip">' + attendances.length + ' catatan</span></div><div class="data-list">' +
       (attendances.length ? attendances.slice(0, 80).map((item) => '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(item.employeeName) + ' · ' + escapeHtml(item.outletName) + '</strong><small>' +
         escapeHtml(formatDate(item.businessDate)) + ' · ' + escapeHtml(item.shiftType === "HALF" ? "Setengah hari" : "Sehari penuh") + ' · Masuk ' + escapeHtml(item.clockInAt) + ' · Keluar ' + escapeHtml(item.clockOutAt || "Belum") + '</small></div><span class="status-chip ' + (item.status === "COMPLETED" ? "good" : "warn") + '">' + escapeHtml(item.status) + '</span></div>').join("") :
         '<div class="empty-state">Belum ada absensi tercatat pada periode ini.</div>') +
