@@ -577,7 +577,7 @@ test('Independent page requests run concurrently and session restore skips redun
 test('PWA app shell serves cached assets immediately and keeps operational text readable', () => {
   const sw = read('frontend/sw.js');
   const css = read('frontend/styles.css');
-  assert.ok(sw.includes('v0.6.1'));
+  assert.ok(sw.includes('v0.6.2'));
   assert.ok(sw.includes('caches.match(event.request)'));
   assert.ok(sw.includes('event.waitUntil(updatePromise.catch'));
   assert.ok(css.includes('.module-form input, .module-form select, .module-form textarea'));
@@ -657,7 +657,7 @@ test('Admin Master Data supports client-side search and active/inactive filterin
   assert.match(html, /id="masterStatusFilter"/);
   assert.match(html, /id="masterResultCount"/);
   assert.match(app, /const allRows = state\.master\[state\.view\] \|\| \[\]/);
-  assert.match(app, /toLocaleLowerCase\("id"\)\.includes\(query\)/);
+  assert.match(app, /getMasterSearchText\(row\)\.includes\(query\)/);\n  assert.match(app, /toLocaleLowerCase\("id"\)/);
   assert.match(app, /statusFilter === "INACTIVE"/);
   assert.match(app, /#masterSearch/);
   assert.match(css, /\.master-list-toolbar/);
