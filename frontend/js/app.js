@@ -25,7 +25,7 @@
   const state = {
     bridge: null, api: null, user: null, sessionToken: null, outlets: [],
     view: "outlets",
-    activeAppView: "",
+    activeAppView: "", viewRequestId: 0, masterViewRequestId: 0,
     masterSearchTerm: "",
     masterStatusFilter: "ALL",
     mutationInFlight: null,
@@ -316,7 +316,11 @@
       if (logoutButton) logoutButton.disabled = true;
     }
     try {
-      const response = await state.api.request(action, payload || {}, state.sessionToken, requestId);
+      const isMutation = MUTATING_ACTIONS.has(action);
+      const requestOptions = isMutation
+        ? { timeoutMs: window.APP_CONFIG.REQUEST_TIMEOUT_MS || 90000, timeoutMessage: "Server belum memastikan hasil transaksi. Jangan kirim ulang sebelum status diperiksa.", uncertain: true }
+        : { timeoutMs: window.APP_CONFIG.READ_REQUEST_TIMEOUT_MS || 25000, timeoutMessage: "Menu belum berhasil dimuat karena server tidak merespons. Periksa koneksi lalu pilih menu kembali.", uncertain: false };
+      const response = await state.api.request(action, payload || {}, state.sessionToken, requestId, requestOptions);
       if (!response.ok) {
         const error = new Error(response.error && response.error.message ? response.error.message : "Permintaan tidak berhasil.");
         error.appCode = response.error && response.error.code;
@@ -358,6 +362,7 @@
 
   async function selectView(view) {
     if (!VIEW_META[view] || state.user.role !== "ADMIN") return;
+    const requestId = ++state.masterViewRequestId;
     state.view = view;
     const meta = VIEW_META[view];
     document.querySelectorAll(".tab-button").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
@@ -370,6 +375,7 @@
     try {
       const payload = view === "outlets" ? { includeInactive: true } : view === "employees" ? { status: "ALL" } : { activeOnly: false };
       const data = await apiCall(meta.action, payload);
+      if (requestId !== state.masterViewRequestId || state.activeAppView !== "master-data" || state.view !== view) return;
       state.master[view] = data[meta.key] || [];
       if (view === "outlets") {
         state.outlets = state.master.outlets.filter((item) => item.active);
@@ -378,6 +384,7 @@
       renderEntityRows();
       bindFieldLabels($("#adminWorkspace"));
     } catch (error) {
+      if (requestId !== state.masterViewRequestId || state.activeAppView !== "master-data" || state.view !== view) return;
       $("#entityRows").replaceChildren();
       showError($("#workspaceError"), error.message);
     }
@@ -778,7 +785,12 @@
     return '<p id="moduleMessage" class="operation-status" role="status"></p>' + pendingOperationHtml();
   }
 
+  function isCurrentAppView(view, requestId) {
+    return state.activeAppView === view && state.viewRequestId === requestId;
+  }
+
   function showAppView(view) {
+    const requestId = ++state.viewRequestId;
     state.activeAppView = view;
     const isAdmin = state.user && state.user.role === "ADMIN";
     const dashboardView = view === "admin-dashboard" || view === "employee-home";
@@ -809,63 +821,76 @@
         selectView("outlets");
         return;
       }
-      renderAdminView(view);
+      renderAdminView(view, requestId);
     } else {
       $("#adminWorkspace").classList.add("hidden");
       $("#adminOperationalPanel").classList.add("hidden");
       $("#employeeWorkspace").classList.remove("hidden");
-      renderEmployeeView(view);
+      renderEmployeeView(view, requestId);
     }
   }
 
-  async function renderAdminView(view) {
+  async function renderAdminView(view, requestId) {
+    if (!isCurrentAppView(view, requestId)) return;
     const root = $("#adminModuleRoot");
     if (!root) return;
-    root.innerHTML = '<div class="empty-state">Memuat…</div>';
+    root.setAttribute("aria-busy", "true");
+    root.innerHTML = '<div class="empty-state" role="status">Memuat menu…</div>';
     try {
-      if (view === "admin-dashboard") await renderAdminDashboard(root);
-      else if (view === "reports") await renderAdminReports(root);
-      else if (view === "finance") await renderAdminFinance(root);
-      else if (view === "staff") await renderAdminStaff(root);
-      else if (view === "orders") renderOrdersPlaceholder(root);
-      else if (view === "recovery") await renderAdminRecovery(root);
+      if (view === "admin-dashboard") await renderAdminDashboard(root, requestId);
+      else if (view === "reports") await renderAdminReports(root, requestId);
+      else if (view === "finance") await renderAdminFinance(root, requestId);
+      else if (view === "staff") await renderAdminStaff(root, requestId);
+      else if (view === "orders") await renderOrdersPlaceholder(root, requestId);
+      else if (view === "recovery") await renderAdminRecovery(root, requestId);
       else root.innerHTML = '<div class="empty-state">Menu belum tersedia.</div>';
     } catch (error) {
-      root.innerHTML = moduleHeader("Terjadi kendala", "Permintaan belum berhasil.") +
+      if (isCurrentAppView(view, requestId)) root.innerHTML = moduleHeader("Terjadi kendala", "Permintaan belum berhasil.") +
         '<div class="callout">' + escapeHtml(error.message) + '</div>' + moduleMessageHtml();
     } finally {
-      bindFieldLabels(root);
+      if (isCurrentAppView(view, requestId)) {
+        root.setAttribute("aria-busy", "false");
+        bindFieldLabels(root);
+      }
     }
   }
 
-  async function renderEmployeeView(view) {
+  async function renderEmployeeView(view, requestId) {
+    if (!isCurrentAppView(view, requestId)) return;
     const root = $("#employeeModuleRoot");
     if (!root) return;
-    root.innerHTML = '<div class="empty-state">Memuat…</div>';
+    root.setAttribute("aria-busy", "true");
+    root.innerHTML = '<div class="empty-state" role="status">Memuat menu…</div>';
     try {
-      if (view === "employee-home") await renderEmployeeHome(root);
-      else if (view === "attendance") await renderEmployeeAttendance(root);
-      else if (view === "stock") await renderEmployeeStock(root);
-      else if (view === "sales") await renderEmployeeSales(root);
-      else if (view === "closing") await renderEmployeeClosing(root);
+      if (view === "employee-home") await renderEmployeeHome(root, requestId);
+      else if (view === "attendance") await renderEmployeeAttendance(root, requestId);
+      else if (view === "stock") await renderEmployeeStock(root, requestId);
+      else if (view === "sales") await renderEmployeeSales(root, requestId);
+      else if (view === "closing") await renderEmployeeClosing(root, requestId);
       else if (view === "advance") renderEmployeeAdvance(root);
-      else if (view === "earnings") await renderEmployeeEarnings(root);
-      else if (view === "orders") renderOrdersPlaceholder(root);
+      else if (view === "earnings") await renderEmployeeEarnings(root, requestId);
+      else if (view === "orders") await renderOrdersPlaceholder(root, requestId);
       else root.innerHTML = '<div class="empty-state">Menu belum tersedia.</div>';
     } catch (error) {
-      root.innerHTML = moduleHeader("Terjadi kendala", "Permintaan belum berhasil.") +
+      if (isCurrentAppView(view, requestId)) root.innerHTML = moduleHeader("Terjadi kendala", "Permintaan belum berhasil.") +
         '<div class="callout">' + escapeHtml(error.message) + '</div>' + moduleMessageHtml();
     } finally {
-      bindFieldLabels(root);
+      if (isCurrentAppView(view, requestId)) {
+        root.setAttribute("aria-busy", "false");
+        bindFieldLabels(root);
+      }
     }
   }
 
-  async function renderAdminRecovery(root) {
+  async function renderAdminRecovery(root, requestId) {
+    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+    if (!isCurrentAppView("recovery", renderRequestId)) return;
     const limit = 50;
     let offset = 0;
     let items = [];
     let hasMore = false;
 
+    if (!isCurrentAppView("recovery", renderRequestId)) return;
     root.innerHTML = moduleHeader("Recovery transaksi", "Daftar transaksi yang belum memiliki status akhir. Halaman ini hanya untuk pemeriksaan; tidak melakukan retry atau rollback otomatis.") +
       '<div class="module-card recovery-card">' +
       '<div class="list-actions"><button class="small-button" id="recoveryRefresh" type="button">Muat ulang</button></div>' +
@@ -907,6 +932,7 @@
         rowsHost.innerHTML = '<div class="empty-state">Memuat transaksi…</div>';
       }
       const page = await apiCall("operations.recovery.list", { limit: limit, offset: offset });
+      if (!isCurrentAppView("recovery", renderRequestId)) return;
       items = items.concat(page.items || []);
       offset = Number(page.nextOffset || 0);
       hasMore = Boolean(page.hasMore);
@@ -932,7 +958,9 @@
     await loadPage(true);
   }
 
-  async function renderAdminDashboard(root) {
+  async function renderAdminDashboard(root, requestId) {
+    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+    if (!isCurrentAppView("admin-dashboard", renderRequestId)) return;
     const firstOfMonth = state.businessDate.slice(0, 7) + "-01";
     const [data, queue] = await Promise.all([
       apiCall("dashboard.summary.get", { businessDate: state.businessDate }),
@@ -949,6 +977,7 @@
     const openOutlets = outlets.filter((item) => String(item.dayStatus) === "OPEN").length;
     const closedOutlets = outlets.filter((item) => String(item.dayStatus) === "CLOSED").length;
     const notStartedOutlets = outlets.filter((item) => !item.dayStatus || String(item.dayStatus) === "NOT_OPEN").length;
+    if (!isCurrentAppView("admin-dashboard", renderRequestId)) return;
     root.innerHTML =
       '<section class="outlet-status-overview" aria-label="Status operasional lapak hari ini">' +
         '<div class="outlet-status-overview-heading"><strong>Status lapak hari ini</strong><small>' + outlets.length + ' lapak aktif</small></div>' +
@@ -1000,7 +1029,9 @@
       '</div>' + moduleMessageHtml();
   }
 
-  async function renderEmployeeHome(root) {
+  async function renderEmployeeHome(root, requestId) {
+    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+    if (!isCurrentAppView("employee-home", renderRequestId)) return;
     const [data, attendance] = await Promise.all([
       apiCall("dashboard.summary.get", { outletId: state.selectedOutletId, businessDate: state.businessDate }),
       apiCall("attendance.mine", { fromDate: state.businessDate, toDate: state.businessDate })
@@ -1027,6 +1058,7 @@
       { label: "Rekap harian", detail: "Periksa sisa stok dan kas, lalu kirim laporan kepada Admin", done: false }
     ];
     const completed = progress.filter((row) => row.done).length;
+    if (!isCurrentAppView("employee-home", renderRequestId)) return;
     root.innerHTML =
       '<form id="employeeContextForm" class="module-form context-card">' + moduleDateOutletFields(true) +
         '<button class="button button-quiet" type="submit">Terapkan lapak & tanggal</button></form>' +
@@ -1081,10 +1113,13 @@
     });
   }
 
-  async function renderEmployeeAttendance(root) {
+  async function renderEmployeeAttendance(root, requestId) {
+    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+    if (!isCurrentAppView("attendance", renderRequestId)) return;
     const result = await apiCall("attendance.mine", { fromDate: state.businessDate, toDate: state.businessDate });
     const records = result.attendances || [];
     const current = records.filter((row) => row.outletId === state.selectedOutletId)[0] || null;
+    if (!isCurrentAppView("attendance", renderRequestId)) return;
     root.innerHTML = moduleHeader("Absensi", "Pilih lapak dan jenis hari kerja.") +
       '<form id="attendanceForm" class="module-form module-card">' + moduleDateOutletFields(true) +
       '<div class="field"><label>Jenis hari kerja</label><select name="shiftType"><option value="FULL">Sehari penuh</option><option value="HALF">Setengah hari</option></select></div>' +
@@ -1138,13 +1173,16 @@
     host.appendChild(row);
   }
 
-  async function renderEmployeeStock(root) {
+  async function renderEmployeeStock(root, requestId) {
+    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+    if (!isCurrentAppView("stock", renderRequestId)) return;
     const [plan, stock] = await Promise.all([
       apiCall("stock.plan.get", { outletId: state.selectedOutletId, businessDate: state.businessDate }),
       apiCall("stock.available", { outletId: state.selectedOutletId, businessDate: state.businessDate })
     ]);
     const plannedOutstanding = (plan.items || []).reduce((sum, row) => sum + Number(row.quantityOutstanding || 0), 0);
     const availableUnits = (stock.items || []).reduce((sum, row) => sum + Number(row.quantityAvailable || 0), 0);
+    if (!isCurrentAppView("stock", renderRequestId)) return;
     root.innerHTML = moduleHeader("Persiapan dan penerimaan stok", "Siapkan kebutuhan, catat barang yang datang, lalu periksa stok tersisa per sumber supplier.") +
       '<form id="stockContextForm" class="module-form context-card">' + moduleDateOutletFields(true) +
         '<button class="button button-quiet" type="submit">Terapkan lapak & tanggal</button></form>' +
@@ -1307,7 +1345,9 @@
     });
   }
 
-  async function renderEmployeeSales(root) {
+  async function renderEmployeeSales(root, requestId) {
+    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+    if (!isCurrentAppView("sales", renderRequestId)) return;
     const [productsData, draft] = await Promise.all([
       apiCall("products.list", { activeOnly: true }),
       apiCall("sales.draft.get", { outletId: state.selectedOutletId, businessDate: state.businessDate })
@@ -1316,6 +1356,7 @@
     (draft.productLines || []).forEach((line) => { lines[line.productId] = line; });
     const products = productsData.products || [];
     const qtyTotal = products.reduce((sum, product) => sum + Number(lines[product.productId] && lines[product.productId].quantitySold || 0), 0);
+    if (!isCurrentAppView("sales", renderRequestId)) return;
     root.innerHTML = moduleHeader("Penjualan", "Catat jumlah terjual satu kali per produk. Pilih lapak dan tanggal terlebih dahulu agar draft yang dimuat sesuai konteks.") +
       '<form id="salesContextForm" class="module-form context-card">' + moduleDateOutletFields(true) +
         '<button class="button button-quiet" type="submit">Terapkan lapak & tanggal</button></form>' +
@@ -1405,7 +1446,9 @@
     });
   }
 
-  async function renderEmployeeClosing(root) {
+  async function renderEmployeeClosing(root, requestId) {
+    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+    if (!isCurrentAppView("closing", renderRequestId)) return;
     const [draft, categories, payableData] = await Promise.all([
       apiCall("sales.draft.get", { outletId: state.selectedOutletId, businessDate: state.businessDate }),
       apiCall("expenseCategories.list", { activeOnly: true }),
@@ -1418,6 +1461,7 @@
     const totalQty = productLines.reduce((sum, row) => sum + Number(row.quantitySold || 0), 0);
     const totalSales = productLines.reduce((sum, row) => sum + Number(row.gross || (Number(row.quantitySold || 0) * Number(row.unitSellingPrice || 0))), 0);
     const payment = draft.paymentTotals || {};
+    if (!isCurrentAppView("closing", renderRequestId)) return;
     root.innerHTML = moduleHeader("Rekap akhir hari", "Selesaikan empat tahap penutupan lapak. Data yang sudah dicatat tetap digunakan, tidak perlu dimasukkan ulang.") +
       '<form id="closingContextForm" class="module-form context-card">' + moduleDateOutletFields(true) +
         '<button class="button button-quiet" type="submit">Terapkan lapak & tanggal</button></form>' +
@@ -1656,8 +1700,11 @@
     });
   }
 
-  async function renderEmployeeEarnings(root) {
+  async function renderEmployeeEarnings(root, requestId) {
+    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+    if (!isCurrentAppView("earnings", renderRequestId)) return;
     const data = await apiCall("earnings.mine", { fromDate: "2000-01-01", toDate: state.businessDate });
+    if (!isCurrentAppView("earnings", renderRequestId)) return;
     root.innerHTML = moduleHeader("Penghasilan saya", "Saldo hanya menampilkan penghasilan milik akun Anda.") +
       '<div class="module-grid"><div class="metric"><small>Saldo belum ditarik</small><strong>' + money(data.balance) + '</strong></div>' +
       '<div class="metric"><small>Gaji</small><strong>' + money(data.salary) + '</strong></div>' +
@@ -1679,13 +1726,16 @@
     });
   }
 
-  async function renderAdminReports(root) {
+  async function renderAdminReports(root, requestId) {
+    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+    if (!isCurrentAppView("reports", renderRequestId)) return;
     const suppliersData = await apiCall("suppliers.list", { activeOnly: false });
     const externalSuppliers = (suppliersData.suppliers || []).filter((item) => item.supplierType === "EXTERNAL");
     const firstOfMonth = state.businessDate.slice(0, 7) + "-01";
     let filter = { fromDate: firstOfMonth, toDate: state.businessDate, outletId: "", status: "" };
     async function renderList() {
       const result = await apiCall("reports.daily.list", filter);
+      if (!isCurrentAppView("reports", renderRequestId)) return;
       const reports = result.reports || [];
       const root = $("#adminModuleRoot");
       const statusCounts = {
@@ -1711,6 +1761,7 @@
       root.querySelectorAll("[data-review-report]").forEach((button) => button.addEventListener("click", async () => {
         try {
           const detail = await apiCall("dailyReport.review", { outletId: button.dataset.outlet, businessDate: button.dataset.date });
+          if (!isCurrentAppView("reports", renderRequestId)) return;
           const snap = detail.snapshot || {};
           const panel = $("#reportReviewPanel");
           panel.classList.remove("hidden");
@@ -1794,6 +1845,7 @@
       }));
     }
 
+    if (!isCurrentAppView("reports", renderRequestId)) return;
     root.innerHTML = moduleHeader("Laporan dan analisis", "Laporan harian per lapak dan laporan kewajiban supplier ditampilkan terpisah.") +
       '<div class="module-card"><h4>Filter laporan harian</h4><form id="dailyReportFilterForm" class="module-form">' +
       '<div class="inline-fields"><div class="field"><label>Dari tanggal</label><input name="fromDate" type="date" value="' + escapeHtml(filter.fromDate) + '" required></div><div class="field"><label>Sampai tanggal</label><input name="toDate" type="date" value="' + escapeHtml(filter.toDate) + '" required></div></div>' +
@@ -1830,6 +1882,7 @@
           toDate: form.querySelector('[name="toDate"]').value,
           outletId: form.querySelector('[name="outletId"]').value
         });
+        if (!isCurrentAppView("reports", renderRequestId)) return;
         const host = $("#supplierReportResult");
         host.innerHTML = '<div class="module-grid"><div class="metric"><small>Stok diterima</small><strong>' + Number(result.received || 0) + '</strong></div>' +
           '<div class="metric"><small>Terjual berdasar alokasi</small><strong>' + Number(result.soldAllocated || 0) + '</strong></div>' +
@@ -1844,7 +1897,9 @@
     try { await renderList(); } catch (error) { renderError(error.message); }
   }
 
-  async function renderAdminFinance(root) {
+  async function renderAdminFinance(root, requestId) {
+    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+    if (!isCurrentAppView("finance", renderRequestId)) return;
     const outlets = state.outlets;
     const outletId = state.selectedOutletId || (outlets[0] && outlets[0].outletId);
     const [summary, categories, payables] = await Promise.all([
@@ -1853,6 +1908,7 @@
       outletId ? apiCall("supplierPayables.list", { outletId: outletId }) : Promise.resolve({ suppliers: [] })
     ]);
     const suppliersDue = payables.suppliers || [];
+    if (!isCurrentAppView("finance", renderRequestId)) return;
     root.innerHTML = moduleHeader("Keuangan dan kas", "Dompet fisik, QRIS/transfer, kas pusat, dan rekening ditampilkan terpisah.") +
       '<form id="financeContextForm" class="module-card module-form">' + moduleDateOutletFields(false) + '<button class="button button-quiet" type="submit">Muat saldo lapak</button></form>' +
       '<div class="module-grid finance-balance-grid"><div class="metric"><small>Dompet fisik lapak</small><strong>' + money(summary.physicalWallet && summary.physicalWallet.balance) + '</strong></div>' +
@@ -1922,7 +1978,9 @@
     });
   }
 
-  async function renderAdminStaff(root) {
+  async function renderAdminStaff(root, requestId) {
+    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+    if (!isCurrentAppView("staff", renderRequestId)) return;
     const dateParts = state.businessDate.split("-").map(Number);
     const attendanceFromDate = new Date(Date.UTC(dateParts[0], dateParts[1] - 1, dateParts[2] - 29)).toISOString().slice(0, 10);
     const [employeesData, requestData, attendanceData] = await Promise.all([
@@ -1936,6 +1994,7 @@
     const activeEmployees = (employees.employees || []).filter((item) => item.status === "ACTIVE").length;
     const pendingRequests = requests.filter((item) => item.status === "PENDING").length;
     const openAttendances = attendances.filter((item) => item.status === "OPEN").length;
+    if (!isCurrentAppView("staff", renderRequestId)) return;
     root.innerHTML = moduleHeader("Administrasi karyawan", "Kelola orang, kehadiran, dan permintaan pembayaran dari satu tempat.") +
       '<div class="module-grid staff-overview">' +
         '<div class="metric"><small>Karyawan aktif</small><strong>' + activeEmployees + '</strong><span class="metric-foot">Dari ' + (employees.employees || []).length + ' akun</span></div>' +
@@ -2011,7 +2070,9 @@
     }));
   }
 
-  async function renderOrdersPlaceholder(root) {
+  async function renderOrdersPlaceholder(root, requestId) {
+    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+    if (!isCurrentAppView("orders", renderRequestId)) return;
     const [productsData, supplierData, stockData, ordersData] = await Promise.all([
       apiCall("products.list", { activeOnly: true }),
       apiCall("suppliers.list", { activeOnly: true }),
@@ -2022,6 +2083,7 @@
     const suppliers = supplierData.suppliers || [];
     const stock = stockData.items || [];
     const orders = ordersData.orders || [];
+    if (!isCurrentAppView("orders", renderRequestId)) return;
     root.innerHTML = moduleHeader("Pesanan pelanggan", "Catat pesanan dari stok lapak atau disediakan Owner. Status produksi supplier mengendalikan pembatalan.") +
       '<div class="module-card"><form id="orderCreateForm" class="module-form">' +
       '<div class="inline-fields"><div class="field"><label>Lapak</label>' + outletSelectHtml(state.selectedOutletId) + '</div><div class="field"><label>Jadwal pemenuhan</label><input name="dueAt" type="datetime-local" required></div></div>' +
