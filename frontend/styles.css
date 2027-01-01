@@ -982,3 +982,18 @@ input:focus, select:focus, textarea:focus { border-color: #d28a68; box-shadow: 0
 @media (max-width:390px) {
   .master-list-toolbar { grid-template-columns:1fr; }
 }
+
+
+/* Finance workspace: keep cash balances separate from transaction actions. */
+.finance-balance-grid .metric { min-height:104px; }
+.finance-action-grid {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px; align-items:start;
+}
+.finance-action-grid > .module-card:first-child { grid-column:1 / -1; }
+.finance-action-grid > .module-card { min-width:0; height:100%; }
+.finance-action-grid .card-sub { margin:0 0 12px; }
+@media (max-width:760px) {
+  .finance-action-grid { grid-template-columns:1fr; gap:11px; }
+  .finance-action-grid > .module-card:first-child { grid-column:auto; }
+  .finance-balance-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
