@@ -1,5 +1,20 @@
-var DB_RUNTIME_CACHE_ = { spreadsheet: null, tables: {} };
+var DB_RUNTIME_CACHE_ = {
+  spreadsheet: null,
+  tables: {},
+  committedRequestMap: null,
+  committedTables: {}
+};
 var CURRENT_OPERATION_WRITE_TRACKER_ = null;
+
+function dbInvalidateDerivedCaches_(tableName) {
+  if (typeof DB_RUNTIME_CACHE_ === "undefined" || !DB_RUNTIME_CACHE_) return;
+  if (tableName === "RequestIdempotency") {
+    DB_RUNTIME_CACHE_.committedRequestMap = null;
+    DB_RUNTIME_CACHE_.committedTables = {};
+    return;
+  }
+  if (DB_RUNTIME_CACHE_.committedTables) delete DB_RUNTIME_CACHE_.committedTables[tableName];
+}
 
 function dbSpreadsheet_() {
   if (DB_RUNTIME_CACHE_.spreadsheet) return DB_RUNTIME_CACHE_.spreadsheet;
@@ -67,6 +82,7 @@ function dbAppendObjects_(tableName, records) {
       DB_RUNTIME_CACHE_.tables[tableName].push(normalized);
     });
   }
+  dbInvalidateDerivedCaches_(tableName);
   return rows.length;
 }
 
@@ -104,12 +120,14 @@ function dbUpdateByKey_(tableName, keyColumn, keyValue, patch) {
       if (headers.indexOf(key) >= 0) cached[key] = patch[key] === undefined || patch[key] === null ? "" : patch[key];
     });
   }
+  dbInvalidateDerivedCaches_(tableName);
   return true;
 }
 function dbReadFreshObjects_(tableName) {
   if (Object.prototype.hasOwnProperty.call(DB_RUNTIME_CACHE_.tables, tableName)) {
     delete DB_RUNTIME_CACHE_.tables[tableName];
   }
+  dbInvalidateDerivedCaches_(tableName);
   return dbReadObjects_(tableName);
 }
 
