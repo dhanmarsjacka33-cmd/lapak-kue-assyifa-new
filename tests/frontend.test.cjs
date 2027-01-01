@@ -662,3 +662,17 @@ test('Admin Master Data supports client-side search and active/inactive filterin
   assert.match(app, /#masterSearch/);
   assert.match(css, /\.master-list-toolbar/);
 });
+
+test('Admin finance keeps balances separate and groups actions into a responsive workspace', () => {
+  const app = read('frontend/js/app.js');
+  const css = read('frontend/styles.css');
+  const start = app.indexOf('  async function renderAdminFinance(root) {');
+  const end = app.indexOf('  async function renderAdminStaff(', start);
+  const finance = app.slice(start,end);
+  assert.match(finance, /finance-balance-grid/);
+  assert.match(finance, /finance-action-grid/);
+  assert.match(finance, /cash\.movement\.create/);
+  assert.match(finance, /supplierPayments\.create/);
+  assert.match(finance, /expenses\.create/);
+  assert.match(css, /\.finance-action-grid\s*\{/);
+});
