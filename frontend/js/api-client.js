@@ -4,7 +4,7 @@
   class ApiClient {
     constructor(bridge) { this.bridge = bridge; }
 
-    request(action, payload, sessionToken, requestId) {
+    request(action, payload, sessionToken, requestId, options) {
       const envelope = {
         protocolVersion: window.APP_CONFIG.PROTOCOL_VERSION,
         requestId: requestId || (crypto.randomUUID ? crypto.randomUUID() : this._uuidFallback()),
@@ -12,7 +12,7 @@
         payload: payload || {}
       };
       if (sessionToken) envelope.sessionToken = sessionToken;
-      return this.bridge.request(envelope);
+      return this.bridge.request(envelope, options || {});
     }
 
     _uuidFallback() {

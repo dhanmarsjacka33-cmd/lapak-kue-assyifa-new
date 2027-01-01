@@ -73,20 +73,23 @@
       pending.resolve(message.response);
     }
 
-    request(request) {
+    request(request, options) {
+      options = options || {};
       if (!this.ready || !this.bridgeOrigin) return Promise.reject(new Error("Bridge belum siap."));
       if (!request || request.protocolVersion !== 1 || !request.action || !request.requestId) {
         return Promise.reject(new Error("Format request tidak valid."));
       }
       const bridgeRequestId = crypto.randomUUID ? crypto.randomUUID() : this._uuidFallback();
       return new Promise((resolve, reject) => {
+        const timeoutMs = Math.max(1000, Number(options.timeoutMs) || this.timeoutMs);
         const timer = window.setTimeout(() => {
           this.pending.delete(bridgeRequestId);
-          const error = new Error("Waktu tunggu server habis. Status penyimpanan belum dapat dipastikan.");
+          const error = new Error(options.timeoutMessage || "Waktu tunggu server habis. Silakan coba kembali.");
           error.requestId = request.requestId;
-          error.uncertain = true;
+          error.appCode = "REQUEST_TIMEOUT";
+          error.uncertain = options.uncertain === true;
           reject(error);
-        }, this.timeoutMs);
+        }, timeoutMs);
         this.pending.set(bridgeRequestId, { resolve, reject, timer });
         this.bridgeWindow.postMessage({
           protocol: 1,
