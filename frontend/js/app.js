@@ -343,6 +343,7 @@
       const isMutation = MUTATING_ACTIONS.has(action);
       const appConfig = typeof window !== "undefined" && window.APP_CONFIG ? window.APP_CONFIG : {};
       const isTransaction = TRANSACTION_ACTIONS.has(action);
+      const isEmployeeHomeRead = action === "dashboard.summary.get" || action === "attendance.mine";
       const requestOptions = isMutation
         ? {
             timeoutMs: appConfig.REQUEST_TIMEOUT_MS || 90000,
@@ -352,8 +353,12 @@
             uncertain: isTransaction
           }
         : {
-            timeoutMs: appConfig.READ_REQUEST_TIMEOUT_MS || 25000,
-            timeoutMessage: "Menu belum berhasil dimuat karena server tidak merespons. Periksa koneksi lalu pilih menu kembali.",
+            timeoutMs: isEmployeeHomeRead
+              ? (appConfig.DASHBOARD_REQUEST_TIMEOUT_MS || 12000)
+              : (appConfig.READ_REQUEST_TIMEOUT_MS || 25000),
+            timeoutMessage: isEmployeeHomeRead
+              ? "Ringkasan beranda belum berhasil dimuat. Data transaksi tidak berubah; tekan Coba muat ulang."
+              : "Menu belum berhasil dimuat karena server tidak merespons. Periksa koneksi lalu pilih menu kembali.",
             uncertain: false
           };
       const response = await state.api.request(action, payload || {}, state.sessionToken, requestId, requestOptions);
@@ -1099,57 +1104,32 @@
   async function renderEmployeeHome(root) {
     const renderRequestId = state.viewRequestId;
     if (!isCurrentAppView("employee-home", renderRequestId)) return;
-    const [data, attendance] = await Promise.all([
-      apiCall("dashboard.summary.get", { outletId: state.selectedOutletId, businessDate: state.businessDate }),
-      apiCall("attendance.mine", { fromDate: state.businessDate, toDate: state.businessDate })
-    ]);
-    const item = (data.outlets || [])[0] || {};
-    const todayAttendance = (attendance.attendances || []).filter((row) => row.outletId === state.selectedOutletId)[0] || null;
-    const isClockedIn = todayAttendance && todayAttendance.status === "OPEN";
-    const stockReady = Number(item.stockUnits || 0) > 0;
-    const salesReady = Number(item.grossSales || 0) > 0;
-    const dayStatusCode = String(item.dayStatus || "NOT_OPEN");
-    const dayStatusLabels = { NOT_OPEN: "Belum dibuka", OPEN: "Sedang beroperasi", CLOSED: "Sudah ditutup" };
-    const dayStatusText = dayStatusLabels[dayStatusCode] || dayStatusCode.replace(/_/g, " ").toLocaleLowerCase("id");
-    const attendanceText = todayAttendance ? (isClockedIn ? "Sudah masuk · belum absen pulang" : "Absensi hari ini lengkap") : "Belum absen masuk";
+
     const quick = [
       { view: "stock", icon: "▦", title: "Persiapan & stok", copy: "Rencanakan dan terima kue" },
       { view: "sales", icon: "＋", title: "Catat penjualan", copy: "Input jumlah produk terjual" },
       { view: "orders", icon: "▣", title: "Pesanan pelanggan", copy: "Lihat dan perbarui pesanan" },
       { view: "closing", icon: "✓", title: "Rekap & kirim", copy: "Tutup lapak dan kirim laporan" }
     ];
-    const progress = [
-      { label: "Absensi", detail: attendanceText, done: Boolean(todayAttendance) },
-      { label: "Stok lapak", detail: stockReady ? Number(item.stockUnits) + " unit stok tersedia" : "Belum ada stok diterima", done: stockReady },
-      { label: "Penjualan", detail: salesReady ? money(item.grossSales) + " tercatat" : "Belum ada penjualan", done: salesReady },
-      { label: "Rekap harian", detail: "Periksa sisa stok dan kas, lalu kirim laporan kepada Admin", done: false }
-    ];
-    const completed = progress.filter((row) => row.done).length;
-    if (!isCurrentAppView("employee-home", renderRequestId)) return;
+    const quickHtml = '<div class="section-heading"><div><h2>Akses cepat</h2><p>Pilih aktivitas yang ingin dilanjutkan.</p></div></div>' +
+      '<div class="quick-grid employee-quick-grid">' + quick.map((row) =>
+        '<button class="quick-card" type="button" data-app-view="' + row.view + '"><span class="quick-icon">' + row.icon +
+        '</span><span><strong>' + row.title + '</strong><small>' + row.copy +
+        '</small></span><span class="quick-arrow">›</span></button>'
+      ).join("") + '</div>';
+
+    // Render a usable shell immediately. A slow API must never leave the employee
+    // staring at an empty workspace or block access to operational menus.
     root.innerHTML =
       '<form id="employeeContextForm" class="module-form context-card">' + moduleDateOutletFields(true) +
         '<button class="button button-quiet" type="submit">Terapkan lapak & tanggal</button></form>' +
-      '<div class="employee-hero-card"><div class="employee-hero-copy"><p class="eyebrow">PENGHASILAN SAYA</p><span class="employee-earnings-value">' + money(data.myEarningsBalance || 0) + '</span><small>Saldo belum ditarik</small></div><div class="employee-hero-side"><span class="hero-side-label">STATUS LAPAK</span><strong>' + escapeHtml(dayStatusText) + '</strong><small>Dompet fisik ' + money(item.physicalWallet || 0) + '</small></div></div>' +
-      '<div class="section-heading"><div><h2>Tugas hari ini</h2><p>' + completed + ' dari 4 langkah sudah tercatat.</p></div><span class="progress-percent">' + Math.round(completed / progress.length * 100) + '%</span></div>' +
-      '<div class="progress-overview"><div class="progress-track"><span style="width:' + (completed / progress.length * 100) + '%"></span></div><div class="progress-list">' +
-        progress.map((row) => '<div class="progress-item"><span class="progress-icon ' + (row.done ? "" : "pending") + '">' + (row.done ? "✓" : "•") + '</span><div><strong class="progress-title">' + escapeHtml(row.label) + '</strong><small class="progress-copy">' + escapeHtml(row.detail) + '</small></div><span class="status-chip ' + (row.done ? "good" : "warn") + '">' + (row.done ? "Tercatat" : "Belum") + '</span></div>').join("") +
-      '</div></div>' +
-      '<div class="section-heading"><div><h2>Akses cepat</h2><p>Pilih aktivitas yang ingin dilanjutkan.</p></div></div>' +
-      '<div class="quick-grid employee-quick-grid">' + quick.map((row) => '<button class="quick-card" type="button" data-app-view="' + row.view + '"><span class="quick-icon">' + row.icon + '</span><span><strong>' + row.title + '</strong><small>' + row.copy + '</small></span><span class="quick-arrow">›</span></button>').join("") + '</div>' +
-      '<section class="module-card home-attendance-card"><div class="card-header"><div><h4>Absensi hari ini</h4><p class="card-sub">' + escapeHtml(attendanceText) + '</p></div><span class="status-chip ' + (todayAttendance ? (isClockedIn ? "warn" : "good") : "warn") + '">' + (todayAttendance ? (isClockedIn ? "Sedang bekerja" : "Lengkap") : "Belum masuk") + '</span></div>' +
-      (todayAttendance && !isClockedIn ? '<div class="notice success">Absensi hari ini sudah lengkap. Terima kasih sudah menyelesaikan tugas.</div>' :
-        '<form id="homeAttendanceForm" class="module-form">' +
-          (!todayAttendance ? '<div class="field"><label>Jenis hari kerja</label><select name="shiftType"><option value="FULL">Sehari penuh</option><option value="HALF">Setengah hari</option></select></div>' : '') +
-          '<button class="button button-primary" type="submit" name="mode" value="' + (isClockedIn ? "clockOut" : "clockIn") + '">' + (isClockedIn ? "Absen pulang" : "Absen masuk & buka lapak") + '</button>' +
-        '</form>') + '</section>' +
-      '<div class="callout">Urutan kerja yang disarankan: absen masuk → siapkan dan terima stok → catat penjualan → rekap sisa dan kas → kirim laporan.</div>' +
+      '<div class="employee-home-status empty-state" role="status">Memuat ringkasan lapak dan absensi…</div>' +
+      quickHtml +
+      '<div class="callout">Anda tetap dapat membuka menu stok, penjualan, dan rekap meskipun ringkasan sedang dimuat.</div>' +
       moduleMessageHtml();
-    const attendanceCard = root.querySelector(".home-attendance-card");
-    const employeeHero = root.querySelector(".employee-hero-card");
-    if (attendanceCard && employeeHero) employeeHero.before(attendanceCard);
-    const homeProgress = root.querySelector(".progress-track");
-    if (homeProgress) homeProgress.setAttribute("aria-label", completed + " dari 4 langkah kerja tercatat");
-    $("#employeeContextForm").addEventListener("submit", (event) => {
+
+    const contextForm = $("#employeeContextForm");
+    if (contextForm) contextForm.addEventListener("submit", (event) => {
       event.preventDefault();
       const form = event.currentTarget;
       state.selectedOutletId = form.querySelector('[name="outletId"]').value;
@@ -1157,11 +1137,113 @@
       state.closingWizardStep = 1;
       showAppView("employee-home");
     });
+
+    const requestResults = await Promise.allSettled([
+      apiCall("dashboard.summary.get", { outletId: state.selectedOutletId, businessDate: state.businessDate }),
+      apiCall("attendance.mine", { fromDate: state.businessDate, toDate: state.businessDate })
+    ]);
+    if (!isCurrentAppView("employee-home", renderRequestId)) return;
+
+    const summaryAvailable = requestResults[0].status === "fulfilled";
+    const attendanceAvailable = requestResults[1].status === "fulfilled";
+    const data = summaryAvailable ? (requestResults[0].value || {}) : {};
+    const attendance = attendanceAvailable ? (requestResults[1].value || {}) : {};
+    const item = (data.outlets || [])[0] || {};
+    const todayAttendance = attendanceAvailable
+      ? (attendance.attendances || []).filter((row) => row.outletId === state.selectedOutletId)[0] || null
+      : null;
+    const isClockedIn = Boolean(todayAttendance && todayAttendance.status === "OPEN");
+    const stockReady = Number(item.stockUnits || 0) > 0;
+    const salesReady = Number(item.grossSales || 0) > 0;
+    const dayStatusCode = String(item.dayStatus || "NOT_OPEN");
+    const dayStatusLabels = { NOT_OPEN: "Belum dibuka", OPEN: "Sedang beroperasi", CLOSED: "Sudah ditutup" };
+    const dayStatusText = summaryAvailable
+      ? (dayStatusLabels[dayStatusCode] || dayStatusCode.replace(/_/g, " ").toLocaleLowerCase("id"))
+      : "Belum dapat dimuat";
+    const attendanceText = attendanceAvailable
+      ? (todayAttendance ? (isClockedIn ? "Sudah masuk · belum absen pulang" : "Absensi hari ini lengkap") : "Belum absen masuk")
+      : "Status absensi belum dapat dimuat";
+    const progress = [
+      { label: "Absensi", detail: attendanceText, done: Boolean(todayAttendance && !isClockedIn) },
+      { label: "Stok lapak", detail: summaryAvailable ? (stockReady ? Number(item.stockUnits) + " unit stok tersedia" : "Belum ada stok diterima") : "Ringkasan stok belum dimuat", done: summaryAvailable && stockReady },
+      { label: "Penjualan", detail: summaryAvailable ? (salesReady ? money(item.grossSales) + " tercatat" : "Belum ada penjualan") : "Ringkasan penjualan belum dimuat", done: summaryAvailable && salesReady },
+      { label: "Rekap harian", detail: "Periksa sisa stok dan kas, lalu kirim laporan kepada Admin", done: false }
+    ];
+    const completed = progress.filter((row) => row.done).length;
+    if (!isCurrentAppView("employee-home", renderRequestId)) return;
+
+    const dashboardErrors = [];
+    if (!summaryAvailable) dashboardErrors.push("Ringkasan lapak: " + (requestResults[0].reason && requestResults[0].reason.message || "belum berhasil dimuat."));
+    if (!attendanceAvailable) dashboardErrors.push("Absensi: " + (requestResults[1].reason && requestResults[1].reason.message || "belum berhasil dimuat."));
+    const noOutletAssigned = summaryAvailable && !(data.outlets || []).length;
+    const statusHtml = dashboardErrors.length || noOutletAssigned
+      ? '<div class="callout">' +
+          (noOutletAssigned ? 'Akun ini belum memiliki penugasan lapak aktif. Hubungi Admin untuk memperbarui penugasan.' : escapeHtml(dashboardErrors.join(" "))) +
+          (dashboardErrors.length ? ' <button class="small-button" type="button" data-app-view="employee-home">Coba muat ulang</button>' : '') +
+        '</div>'
+      : '';
+
+    root.innerHTML =
+      '<form id="employeeContextForm" class="module-form context-card">' + moduleDateOutletFields(true) +
+        '<button class="button button-quiet" type="submit">Terapkan lapak & tanggal</button></form>' +
+      '<div class="employee-hero-card"><div class="employee-hero-copy"><p class="eyebrow">PENGHASILAN SAYA</p><span class="employee-earnings-value">' +
+        (summaryAvailable ? money(data.myEarningsBalance || 0) : 'Belum dimuat') +
+        '</span><small>Saldo belum ditarik</small></div><div class="employee-hero-side"><span class="hero-side-label">STATUS LAPAK</span><strong>' +
+        escapeHtml(dayStatusText) + '</strong><small>Dompet fisik ' +
+        (summaryAvailable ? money(item.physicalWallet || 0) : 'Belum dimuat') + '</small></div></div>' +
+      '<div class="section-heading"><div><h2>Tugas hari ini</h2><p>' + completed + ' dari 4 langkah sudah tercatat.</p></div><span class="progress-percent">' +
+        Math.round(completed / progress.length * 100) + '%</span></div>' +
+      '<div class="progress-overview"><div class="progress-track"><span style="width:' + (completed / progress.length * 100) +
+        '%"></span></div><div class="progress-list">' +
+        progress.map((row) => '<div class="progress-item"><span class="progress-icon ' + (row.done ? "" : "pending") +
+          '">' + (row.done ? "✓" : "•") + '</span><div><strong class="progress-title">' + escapeHtml(row.label) +
+          '</strong><small class="progress-copy">' + escapeHtml(row.detail) + '</small></div><span class="status-chip ' +
+          (row.done ? "good" : "warn") + '">' + (row.done ? "Tercatat" : "Belum") + '</span></div>').join("") +
+      '</div></div>' +
+      quickHtml +
+      '<section class="module-card home-attendance-card"><div class="card-header"><div><h4>Absensi hari ini</h4><p class="card-sub">' +
+        escapeHtml(attendanceText) + '</p></div><span class="status-chip ' +
+        (!attendanceAvailable || !todayAttendance || isClockedIn ? "warn" : "good") + '">' +
+        (!attendanceAvailable ? "Perlu dimuat ulang" : todayAttendance ? (isClockedIn ? "Sedang bekerja" : "Lengkap") : "Belum masuk") +
+        '</span></div>' +
+      (!attendanceAvailable
+        ? '<button class="button button-quiet" type="button" data-app-view="employee-home">Muat ulang status absensi</button>'
+        : noOutletAssigned
+          ? '<p class="muted">Absensi dapat digunakan setelah Admin menetapkan lapak tugas.</p>'
+          : todayAttendance && !isClockedIn
+            ? '<div class="notice success">Absensi hari ini sudah lengkap. Terima kasih sudah menyelesaikan tugas.</div>'
+            : '<form id="homeAttendanceForm" class="module-form">' +
+                (!todayAttendance ? '<div class="field"><label>Jenis hari kerja</label><select name="shiftType"><option value="FULL">Sehari penuh</option><option value="HALF">Setengah hari</option></select></div>' : '') +
+                '<button class="button button-primary" type="submit" name="mode" value="' + (isClockedIn ? "clockOut" : "clockIn") + '">' +
+                  (isClockedIn ? "Absen pulang" : "Absen masuk & buka lapak") + '</button></form>') +
+      '</section>' +
+      statusHtml +
+      '<div class="callout">Urutan kerja yang disarankan: absen masuk → siapkan dan terima stok → catat penjualan → rekap sisa dan kas → kirim laporan.</div>' +
+      moduleMessageHtml();
+
+    const attendanceCard = root.querySelector(".home-attendance-card");
+    const employeeHero = root.querySelector(".employee-hero-card");
+    if (attendanceCard && employeeHero) employeeHero.before(attendanceCard);
+    const homeProgress = root.querySelector(".progress-track");
+    if (homeProgress) homeProgress.setAttribute("aria-label", completed + " dari 4 langkah kerja tercatat");
+
+    const renderedContextForm = $("#employeeContextForm");
+    if (renderedContextForm) renderedContextForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      state.selectedOutletId = form.querySelector('[name="outletId"]').value;
+      state.businessDate = form.querySelector('[name="businessDate"]').value;
+      state.closingWizardStep = 1;
+      showAppView("employee-home");
+    });
+
     const homeAttendanceForm = $("#homeAttendanceForm");
     if (homeAttendanceForm) homeAttendanceForm.addEventListener("submit", async (event) => {
       event.preventDefault();
       const form = event.currentTarget;
       const mode = event.submitter ? event.submitter.value : "clockIn";
+      const submitButton = event.submitter || form.querySelector('button[type="submit"]');
+      if (submitButton) submitButton.disabled = true;
       try {
         if (mode === "clockOut") {
           if (!todayAttendance) throw new Error("Data absensi tidak ditemukan.");
@@ -1176,10 +1258,13 @@
         }
         await renderEmployeeHome(root);
         bindFieldLabels(root);
-      } catch (error) { renderError(error.message); }
+      } catch (error) {
+        if (submitButton) submitButton.disabled = false;
+        renderError(error.message);
+      }
     });
+    bindFieldLabels(root);
   }
-
   async function renderEmployeeAttendance(root) {
     const renderRequestId = state.viewRequestId;
     if (!isCurrentAppView("attendance", renderRequestId)) return;
