@@ -123,29 +123,44 @@ function ordersList_(context, payload) {
   const toDate = mdDate_(payload.toDate, "Tanggal akhir", "9999-12-31");
   if (fromDate > toDate) throw appError_("VALIDATION_ERROR", "Tanggal awal tidak boleh melebihi tanggal akhir.");
 
+  const requestedLimit = payload.limit === undefined || payload.limit === "" ? 50 : Number(payload.limit);
+  const requestedOffset = payload.offset === undefined || payload.offset === "" ? 0 : Number(payload.offset);
+  if (!Number.isSafeInteger(requestedLimit) || requestedLimit < 1) throw appError_("VALIDATION_ERROR", "Batas pesanan tidak valid.");
+  if (!Number.isSafeInteger(requestedOffset) || requestedOffset < 0) throw appError_("VALIDATION_ERROR", "Posisi halaman pesanan tidak valid.");
+  const limit = Math.min(requestedLimit, 100);
+  const offset = requestedOffset;
+
   const isAdmin = String(context.user.role) === "ADMIN";
   const allowedOutletIds = isAdmin ? null : employeeAccessibleOutletIds_(context.user);
-  const outlets = dbReadObjects_("Outlets");
-  const products = dbReadObjects_("Products");
-  const outletById = Object.create(null);
-  const productById = Object.create(null);
-  const linesByOrder = Object.create(null);
-  outlets.forEach(function (row) { outletById[String(row.outlet_id)] = row; });
-  products.forEach(function (row) { productById[String(row.product_id)] = row; });
-  opReadCommitted_("CustomerOrderLines").forEach(function (row) {
-    const id = String(row.order_id);
-    if (!linesByOrder[id]) linesByOrder[id] = [];
-    linesByOrder[id].push(row);
-  });
-
-  return opReadCommitted_("CustomerOrders").filter(function (order) {
+  const filteredOrders = opReadCommitted_("CustomerOrders").filter(function (order) {
     if (!isAdmin && allowedOutletIds[String(order.outlet_id)] !== true) return false;
     if (outletId && String(order.outlet_id) !== outletId) return false;
     const date = String(order.requested_at || "").slice(0, 10);
     if (date < fromDate || date > toDate) return false;
     if (payload.status && String(order.status) !== String(payload.status)) return false;
     return true;
-  }).map(function (order) {
+  }).sort(function (a, b) { return String(a.due_at).localeCompare(String(b.due_at)); });
+
+  const total = filteredOrders.length;
+  const pageOrders = filteredOrders.slice(offset, offset + limit);
+  const pageOrderIds = Object.create(null);
+  pageOrders.forEach(function (row) { pageOrderIds[String(row.order_id)] = true; });
+
+  const outletById = Object.create(null);
+  const productById = Object.create(null);
+  const linesByOrder = Object.create(null);
+  dbReadObjects_("Outlets").forEach(function (row) { outletById[String(row.outlet_id)] = row; });
+  dbReadObjects_("Products").forEach(function (row) { productById[String(row.product_id)] = row; });
+  if (pageOrders.length) {
+    opReadCommitted_("CustomerOrderLines").forEach(function (row) {
+      const orderId = String(row.order_id);
+      if (!pageOrderIds[orderId]) return;
+      if (!linesByOrder[orderId]) linesByOrder[orderId] = [];
+      linesByOrder[orderId].push(row);
+    });
+  }
+
+  const orders = pageOrders.map(function (order) {
     const outlet = outletById[String(order.outlet_id)];
     const orderLines = (linesByOrder[String(order.order_id)] || []).map(function (line) {
       const product = productById[String(line.product_id)];
@@ -170,9 +185,13 @@ function ordersList_(context, payload) {
       totalAmount: Number(order.total_amount || 0), cancellationReason: String(order.cancellation_reason || ""),
       lines: orderLines
     };
-  }).sort(function (a, b) { return String(a.dueAt).localeCompare(String(b.dueAt)); });
-}
+  });
 
+  return {
+    orders: orders,
+    page: { limit: limit, offset: offset, total: total, hasMore: offset + orders.length < total }
+  };
+}
 function ordersUpdateStatus_(context, payload, request) {
   return runIdempotentWrite_(request, context.user, function (requestId) {
     const orderId = mdText_(payload.orderId, "ID pesanan", 80, true);
