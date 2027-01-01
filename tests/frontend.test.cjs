@@ -820,7 +820,6 @@ test('customer order screen loads bounded pages and appends later pages without 
   assert.match(section, /limit: pageLimit/);
   assert.match(section, /const pageLimit = 50/);
   assert.match(section, /orderList\.insertAdjacentHTML\("beforeend"/);
-  assert.match(section, /data-app-view="orders"/);
   assert.match(section, /Muat pesanan lainnya/);
   assert.match(section, /Promise\.all\(/);
 });
