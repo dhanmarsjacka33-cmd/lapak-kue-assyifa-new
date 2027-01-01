@@ -984,7 +984,9 @@
     const isClockedIn = todayAttendance && todayAttendance.status === "OPEN";
     const stockReady = Number(item.stockUnits || 0) > 0;
     const salesReady = Number(item.grossSales || 0) > 0;
-    const reportStatus = String(item.reportStatus || "");
+    const dayStatusCode = String(item.dayStatus || "NOT_OPEN");
+    const dayStatusLabels = { NOT_OPEN: "Belum dibuka", OPEN: "Sedang beroperasi", CLOSED: "Sudah ditutup" };
+    const dayStatusText = dayStatusLabels[dayStatusCode] || dayStatusCode.replace(/_/g, " ").toLocaleLowerCase("id");
     const attendanceText = todayAttendance ? (isClockedIn ? "Sudah masuk · belum absen pulang" : "Absensi hari ini lengkap") : "Belum absen masuk";
     const quick = [
       { view: "stock", icon: "▦", title: "Persiapan & stok", copy: "Rencanakan dan terima kue" },
@@ -996,13 +998,13 @@
       { label: "Absensi", detail: attendanceText, done: Boolean(todayAttendance) },
       { label: "Stok lapak", detail: stockReady ? Number(item.stockUnits) + " unit stok tersedia" : "Belum ada stok diterima", done: stockReady },
       { label: "Penjualan", detail: salesReady ? money(item.grossSales) + " tercatat" : "Belum ada penjualan", done: salesReady },
-      { label: "Rekap harian", detail: reportStatus ? reportStatus.replace(/_/g, " ") : "Periksa dan kirim sebelum pulang", done: /SUBMITTED|APPROVED/i.test(reportStatus) }
+      { label: "Rekap harian", detail: "Periksa sisa stok dan kas, lalu kirim laporan kepada Admin", done: false }
     ];
     const completed = progress.filter((row) => row.done).length;
     root.innerHTML =
       '<form id="employeeContextForm" class="module-form context-card">' + moduleDateOutletFields(true) +
         '<button class="button button-quiet" type="submit">Terapkan lapak & tanggal</button></form>' +
-      '<div class="employee-hero-card"><div class="employee-hero-copy"><p class="eyebrow">PENGHASILAN SAYA</p><span class="employee-earnings-value">' + money(data.myEarningsBalance || 0) + '</span><small>Saldo belum ditarik</small></div><div class="employee-hero-side"><span class="hero-side-label">STATUS LAPAK</span><strong>' + escapeHtml(item.dayStatus || "Belum dibuka") + '</strong><small>Dompet fisik ' + money(item.physicalWallet || 0) + '</small></div></div>' +
+      '<div class="employee-hero-card"><div class="employee-hero-copy"><p class="eyebrow">PENGHASILAN SAYA</p><span class="employee-earnings-value">' + money(data.myEarningsBalance || 0) + '</span><small>Saldo belum ditarik</small></div><div class="employee-hero-side"><span class="hero-side-label">STATUS LAPAK</span><strong>' + escapeHtml(dayStatusText) + '</strong><small>Dompet fisik ' + money(item.physicalWallet || 0) + '</small></div></div>' +
       '<div class="section-heading"><div><h2>Tugas hari ini</h2><p>' + completed + ' dari 4 langkah sudah tercatat.</p></div><span class="progress-percent">' + Math.round(completed / progress.length * 100) + '%</span></div>' +
       '<div class="progress-overview"><div class="progress-track"><span style="width:' + (completed / progress.length * 100) + '%"></span></div><div class="progress-list">' +
         progress.map((row) => '<div class="progress-item"><span class="progress-icon ' + (row.done ? "" : "pending") + '">' + (row.done ? "✓" : "•") + '</span><div><strong class="progress-title">' + escapeHtml(row.label) + '</strong><small class="progress-copy">' + escapeHtml(row.detail) + '</small></div><span class="status-chip ' + (row.done ? "good" : "warn") + '">' + (row.done ? "Tercatat" : "Belum") + '</span></div>').join("") +
@@ -1017,6 +1019,11 @@
         '</form>') + '</section>' +
       '<div class="callout">Urutan kerja yang disarankan: absen masuk → siapkan dan terima stok → catat penjualan → rekap sisa dan kas → kirim laporan.</div>' +
       moduleMessageHtml();
+    const attendanceCard = root.querySelector(".home-attendance-card");
+    const employeeHero = root.querySelector(".employee-hero-card");
+    if (attendanceCard && employeeHero) employeeHero.before(attendanceCard);
+    const homeProgress = root.querySelector(".progress-track");
+    if (homeProgress) homeProgress.setAttribute("aria-label", completed + " dari 4 langkah kerja tercatat");
     $("#employeeContextForm").addEventListener("submit", (event) => {
       event.preventDefault();
       const form = event.currentTarget;
@@ -1108,14 +1115,21 @@
       apiCall("stock.plan.get", { outletId: state.selectedOutletId, businessDate: state.businessDate }),
       apiCall("stock.available", { outletId: state.selectedOutletId, businessDate: state.businessDate })
     ]);
-    root.innerHTML = moduleHeader("Persiapan dan penerimaan stok", "Kelola kebutuhan, konfirmasi jumlah yang datang, lalu periksa sisa berdasarkan sumber pemasok.") +
-      '<div class="context-card">' + moduleDateOutletFields(true) + '</div>' +
+    const plannedOutstanding = (plan.items || []).reduce((sum, row) => sum + Number(row.quantityOutstanding || 0), 0);
+    const availableUnits = (stock.items || []).reduce((sum, row) => sum + Number(row.quantityAvailable || 0), 0);
+    root.innerHTML = moduleHeader("Persiapan dan penerimaan stok", "Siapkan kebutuhan, catat barang yang datang, lalu periksa stok tersisa per sumber supplier.") +
+      '<form id="stockContextForm" class="module-form context-card">' + moduleDateOutletFields(true) +
+        '<button class="button button-quiet" type="submit">Terapkan lapak & tanggal</button></form>' +
+      '<div class="module-grid stock-overview">' +
+        '<div class="metric"><small>Sisa rencana diterima</small><strong>' + plannedOutstanding + ' unit</strong></div>' +
+        '<div class="metric"><small>Stok tersedia</small><strong>' + availableUnits + ' unit</strong></div>' +
+      '</div>' +
       '<nav class="stock-tabs" aria-label="Tahapan stok">' +
-        '<button class="stock-tab active" type="button" data-stock-tab="prep">1. Persiapan</button>' +
-        '<button class="stock-tab" type="button" data-stock-tab="receive">2. Penerimaan</button>' +
-        '<button class="stock-tab" type="button" data-stock-tab="leftover">3. Sisa & kerusakan</button>' +
+        '<button class="stock-tab active" type="button" data-stock-tab="prep" aria-controls="stockPanelPrep" aria-pressed="true">1. Persiapan</button>' +
+        '<button class="stock-tab" type="button" data-stock-tab="receive" aria-controls="stockPanelReceive" aria-pressed="false">2. Penerimaan</button>' +
+        '<button class="stock-tab" type="button" data-stock-tab="leftover" aria-controls="stockPanelLeftover" aria-pressed="false">3. Sisa & kerusakan</button>' +
       '</nav>' +
-      '<section class="stock-tab-panel" data-stock-panel="prep">' +
+      '<section class="stock-tab-panel" id="stockPanelPrep" data-stock-panel="prep" aria-label="Persiapan stok">' +
         '<div class="module-card"><div class="card-header"><div><h4>Rencana kebutuhan stok</h4><p class="card-sub">Satu produk dapat berasal dari beberapa sumber. Pilih supplier/kesepakatan saat menyiapkan stok.</p></div></div>' +
         '<form id="stockPlanForm" class="module-form">' +
           '<div id="stockPlanRows" class="data-list"></div>' +
@@ -1123,7 +1137,7 @@
         '</form></div>' +
         '<div class="wizard-actions"><span></span><button class="button button-primary" type="button" data-stock-go="receive">Lanjut ke penerimaan →</button></div>' +
       '</section>' +
-      '<section class="stock-tab-panel hidden" data-stock-panel="receive">' +
+      '<section class="stock-tab-panel hidden" id="stockPanelReceive" data-stock-panel="receive" aria-label="Penerimaan stok">' +
         '<div class="module-card"><h4>Konfirmasi barang yang datang</h4><p class="card-sub">Pilih baris rencana yang sesuai. Modal atau hak supplier mengikuti kesepakatan Admin.</p>' +
         '<form id="stockReceiveForm" class="module-form">' +
           '<div class="field"><label>Baris persiapan</label><select name="stockPlanLineId" id="receivePlanLine" required><option value="">Pilih sumber stok</option>' +
@@ -1144,7 +1158,7 @@
         '</form></div>' +
         '<div class="wizard-actions"><button class="button button-quiet" type="button" data-stock-go="prep">← Kembali</button><button class="button button-primary" type="button" data-stock-go="leftover">Lanjut ke sisa stok →</button></div>' +
       '</section>' +
-      '<section class="stock-tab-panel hidden" data-stock-panel="leftover">' +
+      '<section class="stock-tab-panel hidden" id="stockPanelLeftover" data-stock-panel="leftover" aria-label="Sisa dan kerusakan stok">' +
         '<div class="module-card"><div class="card-header"><div><h4>Stok tersedia per sumber</h4><p class="card-sub">Sumber tetap dipisahkan untuk rekonsiliasi. Produk tetap satu identitas pada halaman penjualan.</p></div></div>' +
           '<div class="data-list">' +
             ((stock.items || []).length ? stock.items.map((item) => '<div class="data-row"><div class="data-row-main"><strong>' + escapeHtml(item.productName) +
@@ -1165,12 +1179,24 @@
     const stockPanels = Array.from(root.querySelectorAll("[data-stock-panel]"));
     function activateStockTab(name) {
       state.stockTab = name;
-      stockTabs.forEach((button) => button.classList.toggle("active", button.dataset.stockTab === name));
+      stockTabs.forEach((button) => {
+        const selected = button.dataset.stockTab === name;
+        button.classList.toggle("active", selected);
+        button.setAttribute("aria-pressed", String(selected));
+      });
       stockPanels.forEach((panel) => panel.classList.toggle("hidden", panel.dataset.stockPanel !== name));
     }
     stockTabs.forEach((button) => button.addEventListener("click", () => activateStockTab(button.dataset.stockTab)));
     activateStockTab(state.stockTab || "prep");
     root.querySelectorAll("[data-stock-go]").forEach((button) => button.addEventListener("click", () => activateStockTab(button.dataset.stockGo)));
+    $("#stockContextForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      state.selectedOutletId = form.querySelector('[name="outletId"]').value;
+      state.businessDate = form.querySelector('[name="businessDate"]').value;
+      await renderEmployeeStock(root);
+      renderSuccess("Lapak dan tanggal stok diperbarui.");
+    });
 
     const rows = root.querySelector("#stockPlanRows");
     (plan.items || []).forEach((line) => appendPlanRow(root, plan.products || [], plan.agreements || [], line));
@@ -1271,7 +1297,7 @@
           '<input id="saleQty-' + escapeHtml(product.productId) + '" name="qty-' + escapeHtml(product.productId) + '" type="number" min="0" step="1" value="' + qty + '" aria-label="Jumlah terjual ' + escapeHtml(product.name) + '">' +
           '<button class="qty-btn" type="button" data-quantity-step="1" data-product-id="' + escapeHtml(product.productId) + '" aria-label="Tambah ' + escapeHtml(product.name) + '">+</button></div></div>';
       }).join("") : '<div class="empty-state">Belum ada produk aktif. Hubungi Admin untuk menyiapkan katalog produk.</div>') +
-      '</div><div class="sales-total-strip"><span>Jumlah produk terjual</span><strong id="salesQtyTotal">' + qtyTotal + ' unit</strong></div></div>' +
+      '</div><div class="sales-total-strip"><span>Jumlah produk terjual</span><strong id="salesQtyTotal" aria-live="polite">' + qtyTotal + ' unit</strong></div></div>' +
       '<div class="module-card"><h4>Penerimaan uang</h4><p class="card-sub">Masukkan jumlah yang benar-benar diterima. Tunai dan QRIS/Transfer dicatat terpisah.</p><div class="inline-fields">' +
       '<div class="field"><label>Uang tunai (Rupiah)</label><input name="cash" type="number" min="0" step="1" value="' + Number(draft.paymentTotals && draft.paymentTotals.CASH || 0) + '" required></div>' +
       '<div class="field"><label>QRIS / Transfer (Rupiah)</label><input name="qris" type="number" min="0" step="1" value="' + Number(draft.paymentTotals && draft.paymentTotals.QRIS_TF || 0) + '" required></div></div>' +
@@ -1430,8 +1456,12 @@
       });
       root.querySelectorAll(".stepper .step").forEach((button) => {
         const target = Number(button.dataset.closingGoto);
-        button.classList.toggle("active", target === state.closingWizardStep);
+        const current = target === state.closingWizardStep;
+        button.classList.toggle("active", current);
         button.classList.toggle("done", target < state.closingWizardStep);
+        if (current) button.setAttribute("aria-current", "step");
+        else button.removeAttribute("aria-current");
+        button.setAttribute("aria-pressed", String(current));
       });
     }
     root.querySelectorAll("[data-closing-goto]").forEach((button) => button.addEventListener("click", () => activateClosingStep(button.dataset.closingGoto)));
