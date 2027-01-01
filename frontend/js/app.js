@@ -292,6 +292,7 @@
   }
 
   const transientReadCache = new Map();
+  let transientReadCacheEpoch = 0;
   const TRANSIENT_READ_CACHE_TTL_MS = 15000;
   const MASTER_TAB_CACHE_TTL_MS = 15000;
 
@@ -301,8 +302,11 @@
     if (cached && cached.data !== undefined && cached.expiresAt > Date.now()) return Promise.resolve(cached.data);
     if (cached && cached.promise) return cached.promise;
 
+    const cacheEpoch = transientReadCacheEpoch;
     const promise = apiCall(action, payload).then((data) => {
-      transientReadCache.set(key, { data: data, expiresAt: Date.now() + Math.max(1000, Number(ttlMs) || TRANSIENT_READ_CACHE_TTL_MS) });
+      if (cacheEpoch === transientReadCacheEpoch) {
+        transientReadCache.set(key, { data: data, expiresAt: Date.now() + Math.max(1000, Number(ttlMs) || TRANSIENT_READ_CACHE_TTL_MS) });
+      }
       return data;
     }).finally(() => {
       const current = transientReadCache.get(key);
@@ -369,6 +373,7 @@
         throw error;
       }
       if (MUTATING_ACTIONS.has(action)) {
+        transientReadCacheEpoch += 1;
         transientReadCache.clear();
         state.masterLoadedAt = {};
       }
