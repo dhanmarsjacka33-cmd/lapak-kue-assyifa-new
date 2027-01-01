@@ -1284,8 +1284,10 @@
     (draft.productLines || []).forEach((line) => { lines[line.productId] = line; });
     const products = productsData.products || [];
     const qtyTotal = products.reduce((sum, product) => sum + Number(lines[product.productId] && lines[product.productId].quantitySold || 0), 0);
-    root.innerHTML = moduleHeader("Penjualan", "Satu produk tampil satu kali. Jumlah terjual dicatat tanpa memilih supplier; sumber direkonsiliasi saat tutup lapak.") +
-      '<form id="salesForm" class="module-form">' + moduleDateOutletFields(true) +
+    root.innerHTML = moduleHeader("Penjualan", "Catat jumlah terjual satu kali per produk. Pilih lapak dan tanggal terlebih dahulu agar draft yang dimuat sesuai konteks.") +
+      '<form id="salesContextForm" class="module-form context-card">' + moduleDateOutletFields(true) +
+        '<button class="button button-quiet" type="submit">Terapkan lapak & tanggal</button></form>' +
+      '<form id="salesForm" class="module-form"> +
       '<div class="module-card"><div class="card-header"><div><h4>Jumlah terjual per produk</h4><p class="card-sub">Gunakan tombol − dan + agar input cepat dengan satu tangan.</p></div><div class="field search-field"><input id="salesProductSearch" type="search" placeholder="Cari produk…" aria-label="Cari produk"></div></div>' +
       '<div class="sale-product-list" id="saleProductList">' +
       (products.length ? products.map((product) => {
@@ -1303,6 +1305,14 @@
       '<div class="field"><label>QRIS / Transfer (Rupiah)</label><input name="qris" type="number" min="0" step="1" value="' + Number(draft.paymentTotals && draft.paymentTotals.QRIS_TF || 0) + '" required></div></div>' +
       '<div class="callout">Total Tunai + QRIS/Transfer harus sama dengan nilai penjualan seluruh produk. QRIS/Transfer tidak menambah uang tunai fisik.</div></div>' +
       '<button class="button button-primary button-full" type="submit">Simpan rekap penjualan</button></form>' + moduleMessageHtml();
+    $("#salesContextForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      state.selectedOutletId = form.querySelector('[name="outletId"]').value;
+      state.businessDate = form.querySelector('[name="businessDate"]').value;
+      await renderEmployeeSales(root);
+      renderSuccess("Draft penjualan untuk lapak dan tanggal yang dipilih sudah dimuat.");
+    });
     const list = $("#saleProductList");
     if (list) list.addEventListener("click", (event) => {
       const button = event.target.closest("[data-quantity-step]");
@@ -1328,8 +1338,6 @@
       event.preventDefault();
       const form = event.currentTarget;
       try {
-        state.selectedOutletId = form.querySelector('[name="outletId"]').value;
-        state.businessDate = form.querySelector('[name="businessDate"]').value;
         const productLines = products.map((product) => ({
           productId: product.productId,
           quantitySold: Math.max(0, Number(form.querySelector('[name="qty-' + product.productId + '"]').value || 0)),
@@ -1365,7 +1373,7 @@
     root.innerHTML = moduleHeader("Rekap akhir hari", "Selesaikan empat tahap penutupan lapak. Data yang sudah dicatat tetap digunakan, tidak perlu dimasukkan ulang.") +
       '<form id="closingContextForm" class="module-form context-card">' + moduleDateOutletFields(true) +
         '<button class="button button-quiet" type="submit">Terapkan lapak & tanggal</button></form>' +
-      '<nav class="stepper" aria-label="Tahapan rekap">' +
+      '<nav class="stepper closing-stepper" aria-label="Tahapan rekap">' +
         '<button class="step" type="button" data-closing-goto="1"><span class="step-num">1</span><span>Penjualan</span></button><span class="step-line"></span>' +
         '<button class="step" type="button" data-closing-goto="2"><span class="step-num">2</span><span>Sisa stok</span></button><span class="step-line"></span>' +
         '<button class="step" type="button" data-closing-goto="3"><span class="step-num">3</span><span>Kas & biaya</span></button><span class="step-line"></span>' +
