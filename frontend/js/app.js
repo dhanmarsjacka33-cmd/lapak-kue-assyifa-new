@@ -2,6 +2,26 @@
   "use strict";
 
   const $ = (selector) => document.querySelector(selector);
+  let generatedFieldId = 0;
+
+  function bindFieldLabels(scope) {
+    if (!scope || !scope.querySelectorAll) return;
+    scope.querySelectorAll(".field > label, .module-form > label").forEach((label) => {
+      if (label.htmlFor || label.querySelector("input, select, textarea")) return;
+      const field = label.parentElement;
+      if (!field) return;
+      const control = field.querySelector('input:not([type="hidden"]), select, textarea');
+      if (!control) return;
+      if (!control.id) {
+        do {
+          generatedFieldId += 1;
+          control.id = "lapak-field-" + generatedFieldId;
+        } while (document.getElementById(control.id));
+      }
+      label.htmlFor = control.id;
+    });
+  }
+
   const state = {
     bridge: null, api: null, user: null, sessionToken: null, outlets: [],
     view: "outlets",
@@ -356,6 +376,7 @@
         renderOutlets(state.outlets);
       }
       renderEntityRows();
+      bindFieldLabels($("#adminWorkspace"));
     } catch (error) {
       $("#entityRows").replaceChildren();
       showError($("#workspaceError"), error.message);
@@ -479,6 +500,7 @@
     if (view === "products") renderProductEditor(item);
     if (view === "suppliers") renderSupplierEditor(item);
     if (view === "agreements") renderAgreementEditor(item);
+    bindFieldLabels($("#editorPanel"));
     $("#editorPanel").scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -804,7 +826,9 @@
       if (view === "admin-dashboard") await renderAdminDashboard(root);
       else if (view === "reports") await renderAdminReports(root);
       else if (view === "finance") await renderAdminFinance(root);
+        bindFieldLabels(root);
       else if (view === "staff") await renderAdminStaff(root);
+        bindFieldLabels(root);
       else if (view === "orders") renderOrdersPlaceholder(root);
       else if (view === "recovery") await renderAdminRecovery(root);
       else root.innerHTML = '<div class="empty-state">Menu belum tersedia.</div>';
@@ -812,6 +836,7 @@
       root.innerHTML = moduleHeader("Terjadi kendala", "Permintaan belum berhasil.") +
         '<div class="callout">' + escapeHtml(error.message) + '</div>' + moduleMessageHtml();
     }
+    bindFieldLabels(root);
   }
 
   async function renderEmployeeView(view) {
@@ -820,10 +845,15 @@
     root.innerHTML = '<div class="empty-state">Memuat…</div>';
     try {
       if (view === "employee-home") await renderEmployeeHome(root);
+        bindFieldLabels(root);
       else if (view === "attendance") await renderEmployeeAttendance(root);
+        bindFieldLabels(root);
       else if (view === "stock") await renderEmployeeStock(root);
+        bindFieldLabels(root);
       else if (view === "sales") await renderEmployeeSales(root);
+        bindFieldLabels(root);
       else if (view === "closing") await renderEmployeeClosing(root);
+          bindFieldLabels(root);
       else if (view === "advance") renderEmployeeAdvance(root);
       else if (view === "earnings") await renderEmployeeEarnings(root);
       else if (view === "orders") renderOrdersPlaceholder(root);
@@ -832,6 +862,7 @@
       root.innerHTML = moduleHeader("Terjadi kendala", "Permintaan belum berhasil.") +
         '<div class="callout">' + escapeHtml(error.message) + '</div>' + moduleMessageHtml();
     }
+    bindFieldLabels(root);
   }
 
   async function renderAdminRecovery(root) {
@@ -1050,6 +1081,7 @@
           renderSuccess("Absen masuk berhasil. Lapak hari ini sudah dibuka.");
         }
         await renderEmployeeHome(root);
+        bindFieldLabels(root);
       } catch (error) { renderError(error.message); }
     });
   }
@@ -1085,6 +1117,7 @@
           renderSuccess("Absen masuk berhasil. Lapak hari ini sudah dibuka.");
         }
         await renderEmployeeAttendance(root);
+        bindFieldLabels(root);
       } catch (error) { renderError(error.message); }
     });
   }
@@ -1195,6 +1228,7 @@
       state.selectedOutletId = form.querySelector('[name="outletId"]').value;
       state.businessDate = form.querySelector('[name="businessDate"]').value;
       await renderEmployeeStock(root);
+        bindFieldLabels(root);
       renderSuccess("Lapak dan tanggal stok diperbarui.");
     });
 
@@ -1228,6 +1262,7 @@
         if (!items.length) throw new Error("Masukkan minimal satu kebutuhan stok.");
         await apiCall("stock.plan.save", { outletId: state.selectedOutletId, businessDate: state.businessDate, items: items });
         await renderEmployeeStock(root);
+        bindFieldLabels(root);
         renderSuccess("Persiapan stok tersimpan.");
       } catch (error) { renderError(error.message); }
     });
@@ -1243,6 +1278,7 @@
         });
         state.stockTab = "leftover";
         await renderEmployeeStock(root);
+        bindFieldLabels(root);
         renderSuccess("Kerusakan stok berhasil dicatat.");
       } catch (error) { renderError(error.message); }
     });
@@ -1270,6 +1306,7 @@
         });
         state.stockTab = "receive";
         await renderEmployeeStock(root);
+        bindFieldLabels(root);
         renderSuccess("Penerimaan stok berhasil disimpan.");
       } catch (error) { renderError(error.message); }
     });
@@ -1325,6 +1362,7 @@
       state.selectedOutletId = nextOutletId;
       state.businessDate = nextBusinessDate;
       await renderEmployeeSales(root);
+        bindFieldLabels(root);
       renderSuccess("Draft penjualan untuk lapak dan tanggal yang dipilih sudah dimuat.");
     });
     const list = $("#saleProductList");
@@ -1367,6 +1405,7 @@
         });
         renderSuccess("Rekap penjualan berhasil disimpan. Sumber stok akan direkonsiliasi saat tutup lapak.");
         await renderEmployeeSales(root);
+        bindFieldLabels(root);
       } catch (error) { renderError(error.message); }
     });
   }
@@ -1496,6 +1535,7 @@
       state.businessDate = form.querySelector('[name="businessDate"]').value;
       state.closingWizardStep = 1;
       await renderEmployeeClosing(root);
+          bindFieldLabels(root);
     });
 
     $("#employeeExpenseForm").addEventListener("submit", async (event) => {
@@ -1509,6 +1549,7 @@
           note: form.querySelector('[name="note"]').value
         });
         await renderEmployeeClosing(root);
+          bindFieldLabels(root);
         activateClosingStep(3);
         renderSuccess("Pengeluaran berhasil dicatat dari dompet lapak.");
       } catch (error) { renderError(error.message); }
@@ -1530,6 +1571,7 @@
             paidAt: new Date().toISOString(), note: form.querySelector('[name="note"]').value
           });
           await renderEmployeeClosing(root);
+          bindFieldLabels(root);
           activateClosingStep(3);
           renderSuccess("Pembayaran supplier tercatat. Saldo dompet dan tagihan supplier sudah diperbarui.");
         } catch (error) { renderError(error.message); }
@@ -1546,6 +1588,7 @@
           note: form.querySelector('[name="note"]').value
         });
         await renderEmployeeClosing(root);
+          bindFieldLabels(root);
         activateClosingStep(3);
         renderSuccess("Setoran ke kas pusat berhasil dicatat sebagai transfer internal.");
       } catch (error) { renderError(error.message); }
@@ -1595,6 +1638,7 @@
         await apiCall("dailyReport.submit", closingContext);
         state.closingWizardStep = 1;
         await renderEmployeeClosing(root);
+          bindFieldLabels(root);
         renderSuccess("Laporan berhasil dikirim dan menunggu pemeriksaan Admin.");
       } catch (error) { renderError(error.message); }
     });
@@ -1714,6 +1758,7 @@
               '</div>' : '') +
             '<div class="field"><label>Catatan Admin</label><textarea id="adminReportNote" placeholder="Wajib bila ada selisih retur."></textarea></div>' +
             (detail.status === "SUBMITTED" ? '<div class="form-actions"><button class="button button-primary" type="button" id="approveReportButton">Setujui laporan</button><button class="button button-quiet" type="button" id="rejectReportButton">Minta koreksi</button></div>' : '<div class="callout">Laporan tidak lagi menunggu persetujuan.</div>');
+            bindFieldLabels(panel);
             const closeReview = panel.querySelector("#closeReportReview");
             if (closeReview) closeReview.addEventListener("click", () => panel.classList.add("hidden"));
             const productFilter = panel.querySelector("#reportProductFilter");
@@ -1846,6 +1891,7 @@
         const payload = { outletId: state.selectedOutletId, businessDate: state.businessDate, movementType: form.querySelector('[name="movementType"]').value, amount: form.querySelector('[name="amount"]').value, direction: form.querySelector('[name="direction"]').value, note: form.querySelector('[name="note"]').value };
         await apiCall("cash.movement.create", payload);
         renderSuccess("Mutasi kas berhasil dicatat."); await renderAdminFinance(root);
+        bindFieldLabels(root);
       } catch (error) { renderError(error.message); }
     });
     if ($("#adminSupplierPaymentForm")) $("#adminSupplierPaymentForm").addEventListener("submit", async (event) => {
@@ -1868,6 +1914,7 @@
         });
         renderSuccess("Pembayaran supplier berhasil dicatat dan dialokasikan ke tagihan asal.");
         await renderAdminFinance(root);
+        bindFieldLabels(root);
       } catch (error) { renderError(error.message); }
     });
     $("#expenseForm").addEventListener("submit", async (event) => {
@@ -1875,6 +1922,7 @@
       try {
         await apiCall("expenses.create", { outletId: state.selectedOutletId, businessDate: state.businessDate, categoryId: form.querySelector('[name="categoryId"]').value, amount: form.querySelector('[name="amount"]').value, paidFrom: form.querySelector('[name="paidFrom"]').value, note: form.querySelector('[name="note"]').value });
         renderSuccess("Pengeluaran berhasil dicatat."); await renderAdminFinance(root);
+        bindFieldLabels(root);
       } catch (error) { renderError(error.message); }
     });
   }
@@ -1929,6 +1977,7 @@
       try {
         await apiCall("earnings.adjust", { employeeId: form.querySelector('[name="employeeId"]').value, outletId: form.querySelector('[name="outletId"]').value, businessDate: form.querySelector('[name="businessDate"]').value, entryType: form.querySelector('[name="entryType"]').value, amount: form.querySelector('[name="amount"]').value, reason: form.querySelector('[name="reason"]').value });
         renderSuccess("Penyesuaian penghasilan tersimpan."); await renderAdminStaff(root);
+        bindFieldLabels(root);
       } catch (error) { renderError(error.message); }
     });
     root.querySelectorAll("[data-payroll-action]").forEach((button) => button.addEventListener("click", async () => {
@@ -1962,6 +2011,7 @@
           renderSuccess("Permintaan penarikan ditolak.");
         }
         await renderAdminStaff(root);
+        bindFieldLabels(root);
       } catch (error) { renderError(error.message); }
     }));
   }
