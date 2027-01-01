@@ -80,19 +80,13 @@ function dbUpdateByKey_(tableName, keyColumn, keyValue, patch) {
   const keyIndex = headers.indexOf(keyColumn);
   if (keyIndex < 0) throw appError_("SCHEMA_COLUMN_UNKNOWN", "Kolom kunci tidak ditemukan.");
 
-  // Locate the record using only its key column instead of downloading the full table.
-  const keyValues = sheet.getRange(2, keyIndex + 1, lastRow - 1, 1).getValues();
-  let targetRow = -1;
-  for (let i = 0; i < keyValues.length; i += 1) {
-    if (String(keyValues[i][0]) === String(keyValue)) {
-      targetRow = i + 2;
-      break;
-    }
-  }
-  if (targetRow < 0) return false;
+  // Let Sheets locate the exact key without transferring every table row to GAS.
+  const keyRange = sheet.getRange(2, keyIndex + 1, lastRow - 1, 1);
+  const match = keyRange.createTextFinder(String(keyValue)).matchCase(true).matchEntireCell(true).findNext();
+  if (!match) return false;
 
   // Preserve untouched columns while reading and writing only the matched row.
-  const rowRange = sheet.getRange(targetRow, 1, 1, headers.length);
+  const rowRange = sheet.getRange(match.getRow(), 1, 1, headers.length);
   const row = rowRange.getValues()[0];
   Object.keys(patch).forEach(function (key) {
     const col = headers.indexOf(key);
