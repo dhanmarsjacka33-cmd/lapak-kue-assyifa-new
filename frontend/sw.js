@@ -1,5 +1,5 @@
 "use strict";
-const CACHE_NAME = "lapak-kue-assyifa-shell-v0.6.1";
+const CACHE_NAME = "lapak-kue-assyifa-shell-v0.6.2";
 const SHELL = ["./", "./index.html", "./styles.css", "./js/config.js", "./js/bridge-client.js", "./js/api-client.js", "./js/app.js", "./manifest.webmanifest", "./assets/icon.svg"];
 const SHELL_PATHS = new Set(SHELL.map((path) => new URL(path, self.location.href).pathname));
 
