@@ -811,6 +811,20 @@ test('master-data tab changes reset visible rows and never expose an unbounded r
   assert.match(app, /if \(loadMore\) \{[\s\S]*?loadMore\.hidden = remaining <= 0/);
 });
 
+test('customer order screen loads bounded pages and appends later pages without replacing the form', () => {
+  const app = read('frontend/js/app.js');
+  const start = app.indexOf('  async function renderOrdersPlaceholder(root) {');
+  const end = app.indexOf('  function reportConnectionError(error)', start);
+  const section = app.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(section, /limit: pageLimit/);
+  assert.match(section, /const pageLimit = 50/);
+  assert.match(section, /orderList\.insertAdjacentHTML\("beforeend"/);
+  assert.match(section, /data-app-view="orders"/);
+  assert.match(section, /Muat pesanan lainnya/);
+  assert.match(section, /Promise\.all\(/);
+});
+
 test('employee home renders usable navigation before waiting for independent dashboard reads', () => {
   const app = read('frontend/js/app.js');
   const config = read('frontend/js/config.js');
