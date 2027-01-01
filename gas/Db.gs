@@ -73,29 +73,39 @@ function dbAppendObjects_(tableName, records) {
 function dbUpdateByKey_(tableName, keyColumn, keyValue, patch) {
   const table = dbSchemaTable_(tableName);
   const sheet = dbSpreadsheet_().getSheetByName(tableName);
-  if (!sheet || sheet.getLastRow() < 2) return false;
+  const lastRow = sheet ? sheet.getLastRow() : 0;
+  if (!sheet || lastRow < 2) return false;
+
   const headers = table.columns.map(function (column) { return column.name; });
   const keyIndex = headers.indexOf(keyColumn);
   if (keyIndex < 0) throw appError_("SCHEMA_COLUMN_UNKNOWN", "Kolom kunci tidak ditemukan.");
-  const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).getValues();
-  for (let i = 0; i < values.length; i += 1) {
-    if (String(values[i][keyIndex]) === String(keyValue)) {
-      Object.keys(patch).forEach(function (key) {
-        const col = headers.indexOf(key);
-        if (col >= 0) values[i][col] = patch[key] === undefined || patch[key] === null ? "" : patch[key];
-      });
-      if (CURRENT_OPERATION_WRITE_TRACKER_) CURRENT_OPERATION_WRITE_TRACKER_.writeStarted = true;
-      sheet.getRange(i + 2, 1, 1, headers.length).setValues([values[i]]);
-      if (Object.prototype.hasOwnProperty.call(DB_RUNTIME_CACHE_.tables, tableName)) {
-        const cached = DB_RUNTIME_CACHE_.tables[tableName].filter(function (row) { return String(row[keyColumn]) === String(keyValue); })[0];
-        if (cached) Object.keys(patch).forEach(function (key) { cached[key] = patch[key] === undefined || patch[key] === null ? "" : patch[key]; });
-      }
-      return true;
-    }
-  }
-  return false;
-}
 
+  // Let Sheets locate the exact key without transferring every table row to GAS.
+  const keyRange = sheet.getRange(2, keyIndex + 1, lastRow - 1, 1);
+  const match = keyRange.createTextFinder(String(keyValue)).matchCase(true).matchEntireCell(true).findNext();
+  if (!match) return false;
+
+  // Preserve untouched columns while reading and writing only the matched row.
+  const rowRange = sheet.getRange(match.getRow(), 1, 1, headers.length);
+  const row = rowRange.getValues()[0];
+  Object.keys(patch).forEach(function (key) {
+    const col = headers.indexOf(key);
+    if (col >= 0) row[col] = patch[key] === undefined || patch[key] === null ? "" : patch[key];
+  });
+
+  if (CURRENT_OPERATION_WRITE_TRACKER_) CURRENT_OPERATION_WRITE_TRACKER_.writeStarted = true;
+  rowRange.setValues([row]);
+
+  if (Object.prototype.hasOwnProperty.call(DB_RUNTIME_CACHE_.tables, tableName)) {
+    const cached = DB_RUNTIME_CACHE_.tables[tableName].filter(function (item) {
+      return String(item[keyColumn]) === String(keyValue);
+    })[0];
+    if (cached) Object.keys(patch).forEach(function (key) {
+      if (headers.indexOf(key) >= 0) cached[key] = patch[key] === undefined || patch[key] === null ? "" : patch[key];
+    });
+  }
+  return true;
+}
 function dbReadFreshObjects_(tableName) {
   if (Object.prototype.hasOwnProperty.call(DB_RUNTIME_CACHE_.tables, tableName)) {
     delete DB_RUNTIME_CACHE_.tables[tableName];

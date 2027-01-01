@@ -86,11 +86,14 @@ function makeApiCallHarness(request) {
     sessionToken: 'session-token',
     user: { userId: 'employee-1' },
     pendingOperation: null,
-    mutationInFlight: null
+    mutationInFlight: null,
+    masterLoadedAt: {}
   };
   const logoutButton = { disabled: false };
   const context = {
     state,
+    transientReadCache: new Map(),
+    transientReadCacheEpoch: 0,
     $: () => logoutButton,
     handleSessionAuthError: () => false,
     MUTATING_ACTIONS: new Set(['auth.login', 'auth.logout', 'sales.draft.save', 'orders.create', 'operations.status.get']),
@@ -537,8 +540,8 @@ test('frontend blocks an outdated GAS backend before opening operational views',
   assert.match(app, /BACKEND_VERSION_MISMATCH/);
   assert.match(app, /error\.apiAction = action/);
   assert.match(app, /Backend GAS tidak memiliki route aktif untuk action/);
-  assert.match(sw, /lapak-kue-assyifa-shell-v0\.6\.2/);
-  assert.match(index, /Operasional v0\.6\.2/);
+  assert.match(sw, /lapak-kue-assyifa-shell-v0\.6\.3/);
+  assert.match(index, /Operasional v0\.6\.3/);
 });
 
 test('backend route mismatch no longer uses the misleading authentication/database placeholder', () => {
@@ -577,7 +580,7 @@ test('Independent page requests run concurrently and session restore skips redun
 test('PWA app shell serves cached assets immediately and keeps operational text readable', () => {
   const sw = read('frontend/sw.js');
   const css = read('frontend/styles.css');
-  assert.ok(sw.includes('v0.6.2'));
+  assert.ok(sw.includes('v0.6.3'));
   assert.ok(sw.includes('caches.match(event.request)'));
   assert.ok(sw.includes('event.waitUntil(updatePromise.catch'));
   assert.ok(css.includes('.module-form input, .module-form select, .module-form textarea'));
@@ -805,4 +808,46 @@ test('master-data tab changes reset visible rows and never expose an unbounded r
   assert.match(app, /state\.masterVisibleCount = 40;\s*state\.view = view/);
   assert.match(app, /state\.masterVisibleCount = 40;/);
   assert.match(app, /if \(loadMore\) \{[\s\S]*?loadMore\.hidden = remaining <= 0/);
+});
+
+test('login returns bootstrap data in one request and frontend keeps old-backend fallback', () => {
+  const auth = read('gas/AuthService.gs');
+  const app = read('frontend/js/app.js');
+  assert.match(auth, /sessionData\.outlets = authListOutlets_\(\{ user: bootstrapUser \}\)/);
+  assert.match(auth, /lock\.releaseLock\(\);[\s\S]*sessionData\.outlets/);
+  assert.match(auth, /appVersion:\s*APP_CONFIG\.APP_VERSION/);
+  const start = app.indexOf('$("#loginForm").addEventListener("submit"');
+  const end = app.indexOf('document.querySelectorAll(".tab-button")', start);
+  const login = app.slice(start, end);
+  assert.match(login, /Array\.isArray\(bootstrapData\.outlets\)/);
+  assert.match(login, /state\.api\.request\("app\.bootstrap"/);
+  assert.match(login, /assertBackendCompatibility\(bootstrapData\)/);
+});
+
+test('master and catalog reference data use short cache windows invalidated by confirmed writes', () => {
+  const app = read('frontend/js/app.js');
+  assert.match(app, /MASTER_TAB_CACHE_TTL_MS = 15000/);
+  assert.match(app, /Date\.now\(\) - cachedAt < MASTER_TAB_CACHE_TTL_MS/);
+  assert.match(app, /apiCallCached\("products\.list"/);
+  assert.match(app, /apiCallCached\("suppliers\.list"/);
+  assert.match(app, /transientReadCacheEpoch \+= 1/);
+  assert.match(app, /state\.masterLoadedAt = \{\}/);
+});
+
+test('single-row Sheets updates use server-side exact key search and touch only the matching row', () => {
+  const db = read('gas/Db.gs');
+  const start = db.indexOf('function dbUpdateByKey_(');
+  const end = db.indexOf('function dbReadFreshObjects_', start);
+  const update = db.slice(start, end);
+  assert.match(update, /createTextFinder\(String\(keyValue\)\)\.matchCase\(true\)\.matchEntireCell\(true\)\.findNext\(\)/);
+  assert.match(update, /rowRange\.getValues\(\)/);
+  assert.match(update, /rowRange\.setValues\(\[row\]\)/);
+  assert.doesNotMatch(update, /getRange\(2, 1, lastRow - 1, headers\.length\)/);
+});
+
+test('GAS bridge connects automatically and login provides clear processing feedback', () => {
+  const app = read('frontend/js/app.js');
+  assert.match(app, /startAutoConnect = \(\) => connect\(\)\.catch\(reportConnectionError\)/);
+  assert.match(app, /loginButton\.setAttribute\("aria-busy", "true"\)/);
+  assert.match(app, /loginButton\.textContent = "Sedang masuk…"/);
 });

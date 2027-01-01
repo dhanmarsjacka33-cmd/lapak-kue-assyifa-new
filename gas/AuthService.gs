@@ -67,6 +67,8 @@ function authLogin_(payload, requestId) {
   if (!lock.tryLock(APP_CONFIG.LOCK_WAIT_MS)) {
     throw appError_("LOCK_TIMEOUT", "Server sedang menyimpan sesi login. Silakan coba kembali.", true);
   }
+  let sessionData = null;
+  let bootstrapUser = null;
   try {
     // A password change or account disable may have completed while PBKDF2 was running.
     const latestUser = dbFindFreshOne_("Users", function (row) {
@@ -96,10 +98,18 @@ function authLogin_(payload, requestId) {
     try { auditLog_(latestUser.user_id, "auth.login", "User", latestUser.user_id, null, { loginIdentifier: latestUser.login_identifier }, requestId); }
     catch (auditError) { console.error("Login audit write failed", auditError); }
 
-    return { sessionToken: token, expiresAt: expiresIso, user: userSafe_(latestUser) };
+    sessionData = { sessionToken: token, expiresAt: expiresIso, user: userSafe_(latestUser) };
+    bootstrapUser = latestUser;
   } finally {
     lock.releaseLock();
   }
+
+  // Resolve outlet access after releasing the global script lock so login bootstrap
+  // does not hold up unrelated users while reading operational reference data.
+  sessionData.outlets = authListOutlets_({ user: bootstrapUser });
+  sessionData.appVersion = APP_CONFIG.APP_VERSION;
+  sessionData.protocolVersion = APP_CONFIG.PROTOCOL_VERSION;
+  return sessionData;
 }
 
 function authRevokeExpiredSessionBestEffort_(sessionId) {
