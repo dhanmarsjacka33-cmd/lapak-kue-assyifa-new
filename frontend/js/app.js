@@ -6,6 +6,8 @@
     bridge: null, api: null, user: null, sessionToken: null, outlets: [],
     view: "outlets",
     activeAppView: "",
+    masterSearchTerm: "",
+    masterStatusFilter: "ALL",
     mutationInFlight: null,
     selectedOutletId: "",
     businessDate: "",
@@ -372,11 +374,32 @@
   function renderEntityRows() {
     const host = $("#entityRows");
     host.replaceChildren();
-    const rows = state.master[state.view] || [];
+    const allRows = state.master[state.view] || [];
+    const query = String($("#masterSearch") && $("#masterSearch").value || "").trim().toLocaleLowerCase("id");
+    const statusFilter = String($("#masterStatusFilter") && $("#masterStatusFilter").value || "ALL");
+    const rows = allRows.filter((row) => {
+      const isInactive = row.active === false || row.status === "INACTIVE";
+      if (statusFilter === "ACTIVE" && isInactive) return false;
+      if (statusFilter === "INACTIVE" && !isInactive) return false;
+      if (!query) return true;
+      return Object.keys(row).map((key) => {
+        const value = row[key];
+        return value && typeof value === "object" ? JSON.stringify(value) : String(value === null || value === undefined ? "" : value);
+      }).join(" ").toLocaleLowerCase("id").includes(query);
+    });
+    const count = $("#masterResultCount");
+    if (count) count.textContent = rows.length + " dari " + allRows.length + " data";
+    if (!allRows.length) {
+      const p = document.createElement("p");
+      p.className = "empty-state";
+      p.textContent = "Belum ada data. Gunakan tombol tambah untuk membuat data pertama.";
+      host.appendChild(p);
+      return;
+    }
     if (!rows.length) {
       const p = document.createElement("p");
-      p.className = "muted";
-      p.textContent = "Belum ada data. Gunakan tombol tambah untuk membuat data pertama.";
+      p.className = "empty-state";
+      p.textContent = "Tidak ada data yang cocok. Ubah kata kunci atau filter status.";
       host.appendChild(p);
       return;
     }
@@ -2114,6 +2137,13 @@
 
   document.querySelectorAll(".tab-button").forEach((button) => {
     button.addEventListener("click", () => selectView(button.dataset.view));
+  });
+  $("#masterSearch").addEventListener("input", () => {
+    renderEntityRows();
+  });
+  $("#masterStatusFilter").addEventListener("change", () => {
+    state.masterStatusFilter = $("#masterStatusFilter").value;
+    renderEntityRows();
   });
   $("#addEntityButton").addEventListener("click", async () => {
     if (state.view === "employees" && !state.master.outlets.some((outlet) => outlet.active)) {
