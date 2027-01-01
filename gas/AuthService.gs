@@ -96,7 +96,11 @@ function authLogin_(payload, requestId) {
     try { auditLog_(latestUser.user_id, "auth.login", "User", latestUser.user_id, null, { loginIdentifier: latestUser.login_identifier }, requestId); }
     catch (auditError) { console.error("Login audit write failed", auditError); }
 
-    return { sessionToken: token, expiresAt: expiresIso, user: userSafe_(latestUser) };
+    return {
+      sessionToken: token, expiresAt: expiresIso, user: userSafe_(latestUser),
+      outlets: authListOutlets_({ user: latestUser }),
+      appVersion: APP_CONFIG.APP_VERSION, protocolVersion: APP_CONFIG.PROTOCOL_VERSION
+    };
   } finally {
     lock.releaseLock();
   }
