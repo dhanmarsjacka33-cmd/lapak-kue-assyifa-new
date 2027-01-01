@@ -709,7 +709,7 @@ test('Employee stock context is applied before saving and tabs expose accessible
 
 test('Employee closing wizard announces the active step to assistive technology', () => {
   const app = read('frontend/js/app.js');
-  const start = app.indexOf('  function activateClosingStep(step) {');
+  const start = app.indexOf('    function activateClosingStep(step) {');
   const end = app.indexOf('  function renderEmployeeAdvance(', start);
   const closing = app.slice(start,end);
   assert.match(closing, /setAttribute\("aria-current", "step"\)/);
