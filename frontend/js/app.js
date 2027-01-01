@@ -869,18 +869,15 @@
   }
 
   async function renderAdminDashboard(root) {
-    const data = await apiCall("dashboard.summary.get", { businessDate: state.businessDate });
-    const outlets = data.outlets || [];
     const firstOfMonth = state.businessDate.slice(0, 7) + "-01";
-    let pending = [];
-    try {
-      const queue = await apiCall("reports.daily.list", {
+    const [data, queue] = await Promise.all([
+      apiCall("dashboard.summary.get", { businessDate: state.businessDate }),
+      apiCall("reports.daily.list", {
         fromDate: firstOfMonth, toDate: state.businessDate, outletId: "", status: "SUBMITTED"
-      });
-      pending = (queue.reports || []).filter((row) => row.status === "SUBMITTED");
-    } catch (error) {
-      // Keep the summary useful if the report queue is temporarily unavailable.
-    }
+      }).catch(() => ({ reports: [] }))
+    ]);
+    const outlets = data.outlets || [];
+    const pending = (queue.reports || []).filter((row) => row.status === "SUBMITTED");
     const grossSales = Number(data.totals && data.totals.grossSales || outlets.reduce((sum, item) => sum + Number(item.grossSales || 0), 0));
     const operatingProfit = Number(data.totals && data.totals.operatingProfit || 0);
     const cashConsolidated = Number(data.totals && data.totals.cashConsolidated || 0);
@@ -927,9 +924,11 @@
   }
 
   async function renderEmployeeHome(root) {
-    const data = await apiCall("dashboard.summary.get", { outletId: state.selectedOutletId, businessDate: state.businessDate });
+    const [data, attendance] = await Promise.all([
+      apiCall("dashboard.summary.get", { outletId: state.selectedOutletId, businessDate: state.businessDate }),
+      apiCall("attendance.mine", { fromDate: state.businessDate, toDate: state.businessDate })
+    ]);
     const item = (data.outlets || [])[0] || {};
-    const attendance = await apiCall("attendance.mine", { fromDate: state.businessDate, toDate: state.businessDate });
     const todayAttendance = (attendance.attendances || []).filter((row) => row.outletId === state.selectedOutletId)[0] || null;
     const isClockedIn = todayAttendance && todayAttendance.status === "OPEN";
     const stockReady = Number(item.stockUnits || 0) > 0;
@@ -1054,8 +1053,10 @@
   }
 
   async function renderEmployeeStock(root) {
-    const plan = await apiCall("stock.plan.get", { outletId: state.selectedOutletId, businessDate: state.businessDate });
-    const stock = await apiCall("stock.available", { outletId: state.selectedOutletId, businessDate: state.businessDate });
+    const [plan, stock] = await Promise.all([
+      apiCall("stock.plan.get", { outletId: state.selectedOutletId, businessDate: state.businessDate }),
+      apiCall("stock.available", { outletId: state.selectedOutletId, businessDate: state.businessDate })
+    ]);
     root.innerHTML = moduleHeader("Persiapan dan penerimaan stok", "Kelola kebutuhan, konfirmasi jumlah yang datang, lalu periksa sisa berdasarkan sumber pemasok.") +
       '<div class="context-card">' + moduleDateOutletFields(true) + '</div>' +
       '<nav class="stock-tabs" aria-label="Tahapan stok">' +
@@ -1198,8 +1199,10 @@
   }
 
   async function renderEmployeeSales(root) {
-    const productsData = await apiCall("products.list", { activeOnly: true });
-    const draft = await apiCall("sales.draft.get", { outletId: state.selectedOutletId, businessDate: state.businessDate });
+    const [productsData, draft] = await Promise.all([
+      apiCall("products.list", { activeOnly: true }),
+      apiCall("sales.draft.get", { outletId: state.selectedOutletId, businessDate: state.businessDate })
+    ]);
     const lines = {};
     (draft.productLines || []).forEach((line) => { lines[line.productId] = line; });
     const products = productsData.products || [];
@@ -1682,8 +1685,8 @@
   async function renderAdminFinance(root) {
     const outlets = state.outlets;
     const outletId = state.selectedOutletId || (outlets[0] && outlets[0].outletId);
-    const summary = outletId ? await apiCall("cash.summary.get", { outletId: outletId, fromDate: "2000-01-01", toDate: state.businessDate }) : {};
-    const [categories, payables] = await Promise.all([
+    const [summary, categories, payables] = await Promise.all([
+      outletId ? apiCall("cash.summary.get", { outletId: outletId, fromDate: "2000-01-01", toDate: state.businessDate }) : Promise.resolve({}),
       apiCall("expenseCategories.list", { activeOnly: true }),
       outletId ? apiCall("supplierPayables.list", { outletId: outletId }) : Promise.resolve({ suppliers: [] })
     ]);
@@ -2018,17 +2021,13 @@
     const savedToken = localStorage.getItem("lapak.sessionToken");
     if (savedToken) {
       state.sessionToken = savedToken;
-      const me = await state.api.request("auth.me", {}, savedToken);
-      if (me.ok) {
-        const boot = await state.api.request("app.bootstrap", {}, savedToken);
-        if (boot.ok) { assertBackendCompatibility(boot.data); showDashboard(boot.data); return; }
-        const bootError = { appCode: boot.error && boot.error.code };
-        if (handleSessionAuthError(bootError)) return;
-        throw new Error(boot.error && boot.error.message || "Sesi tidak dapat dipulihkan.");
-      }
-      const authError = { appCode: me.error && me.error.code };
-      if (handleSessionAuthError(authError)) return;
-      throw new Error(me.error && me.error.message || "Sesi tidak dapat dipulihkan.");
+      // app.bootstrap already validates the session through activeSession_.
+      // Avoid a second sequential GAS round-trip just to fetch the same user.
+      const boot = await state.api.request("app.bootstrap", {}, savedToken);
+      if (boot.ok) { assertBackendCompatibility(boot.data); showDashboard(boot.data); return; }
+      const bootError = { appCode: boot.error && boot.error.code };
+      if (handleSessionAuthError(bootError)) return;
+      throw new Error(boot.error && boot.error.message || "Sesi tidak dapat dipulihkan.");
     }
     showLogin();
   }
