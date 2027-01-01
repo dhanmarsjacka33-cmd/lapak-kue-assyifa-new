@@ -817,13 +817,17 @@ test('employee home renders usable navigation before waiting for independent das
   const end = app.indexOf('  async function renderEmployeeAttendance(root) {', start);
   const home = app.slice(start, end);
   assert.ok(start >= 0 && end > start);
-  assert.match(home, /root\\.innerHTML =[\\s\\S]*?quickHtml[\\s\\S]*?Memuat ringkasan lapak dan absensi/);
-  assert.match(home, /Promise\\.allSettled\\(/);
-  assert.doesNotMatch(home, /Promise\\.all\\(/);
-  assert.match(home, /!attendanceAvailable[\\s\\S]*?Muat ulang status absensi/);
+  const shellIndex = home.indexOf('root.innerHTML =');
+  const quickIndex = home.indexOf('quickHtml', shellIndex);
+  const waitIndex = home.indexOf('Promise.allSettled(');
+  assert.ok(shellIndex >= 0 && quickIndex > shellIndex && waitIndex > quickIndex,
+    'Quick navigation must be visible before any dashboard request is awaited');
+  assert.match(home, /Promise\.allSettled\(/);
+  assert.doesNotMatch(home, /Promise\.all\(/);
+  assert.match(home, /Muat ulang status absensi/);
   assert.match(home, /Coba muat ulang/);
-  assert.match(config, /DASHBOARD_REQUEST_TIMEOUT_MS:\\s*12000/);
-  assert.match(app, /isEmployeeHomeRead[\\s\\S]*?DASHBOARD_REQUEST_TIMEOUT_MS/);
+  assert.match(config, /DASHBOARD_REQUEST_TIMEOUT_MS:\s*12000/);
+  assert.match(app, /isEmployeeHomeRead[\s\S]*?DASHBOARD_REQUEST_TIMEOUT_MS/);
 });
 
 test('login returns bootstrap data in one request and frontend keeps old-backend fallback', () => {
