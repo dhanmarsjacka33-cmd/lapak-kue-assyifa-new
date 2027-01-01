@@ -564,3 +564,90 @@ textarea { min-height: 78px; resize: vertical; }
 .report-detail-filter .field { min-width:0; }
 .report-detail-filter select { min-width:0; }
 @media (max-width:760px) { .report-detail-filter .filters { grid-template-columns:1fr; } }
+
+/* v0.5.5 — readable type scale, consistent controls, and touch-first polish. */
+body { font-size: 15px; line-height: 1.58; }
+.brand-copy strong { font-size: 16px; }
+.brand-copy small { font-size: 10px; }
+.connection-pill { font-size: 11px; }
+.profile-copy strong { font-size: 13px; }
+.profile-copy small { font-size: 11px; }
+.eyebrow { font-size: 11px; }
+.welcome-subtitle { font-size: 13px; }
+.nav-caption { font-size: 10px; }
+.nav-button { font-size: 13px; }
+.button { font-size: 13px; }
+.small-button { min-height: 42px; font-size: 12px; }
+.status-chip, .state-label { min-height: 24px; font-size: 10px; padding: 4px 9px; }
+.module-title p, .muted { font-size: 13px; }
+.module-card h4 { font-size: 15px; }
+.metric small { font-size: 11px; }
+.metric strong { font-size: clamp(18px, 2vw, 22px); }
+.data-row strong, .entity-main strong { font-size: 14px; }
+.data-row small, .entity-main small { font-size: 12px; line-height: 1.5; }
+.callout, .notice { font-size: 12px; line-height: 1.6; }
+.empty-state { font-size: 12px; line-height: 1.6; }
+.operation-status { font-size: 12px; }
+.input-help, .form-hint { font-size: 11px; }
+.module-form label, .field label, .field-label { font-size: 12px; }
+.module-form input, .module-form select, .module-form textarea,
+.field input, .field select, .field textarea { font-size: 14px; }
+.check-option { min-height: 44px; font-size: 12px; }
+.rate-row strong { font-size: 12px; }
+.rate-row input { font-size: 13px; }
+.tab-button { font-size: 12px; }
+.view-heading h3 { font-size: 17px; }
+.view-heading .muted { font-size: 12px; }
+.footer { font-size: 11px; }
+.section-heading h2 { font-size: 18px; }
+.section-heading p { font-size: 12px; }
+.text-link { font-size: 12px; }
+.compact-empty strong { font-size: 13px; }
+.compact-empty p { font-size: 11px; }
+.metric-foot { font-size: 10px; }
+.outlet-name { font-size: 14px; }
+.outlet-address { font-size: 11px; }
+.outlet-stat-label { font-size: 10px; }
+.outlet-stat-value { font-size: 12px; }
+.employee-hero-copy .eyebrow, .hero-side-label { font-size: 10px; }
+.employee-hero-copy small, .employee-hero-side small { font-size: 11px; }
+.employee-hero-side strong { font-size: 15px; }
+.progress-title { font-size: 12px; }
+.progress-copy { font-size: 10px; }
+.quick-card strong { font-size: 12px; }
+.quick-card small { font-size: 10px; }
+.card-sub { font-size: 12px; }
+.sales-total-strip { font-size: 11px; }
+.stock-tab { font-size: 12px; }
+.stepper .step { font-size: 11px; }
+
+@media (max-width: 760px) {
+  body { font-size: 14px; }
+  .welcome-row h1 { font-size: 23px; }
+  .welcome-subtitle { font-size: 12px; }
+  .module-title h3 { font-size: 21px; }
+  .module-card { padding: 15px; }
+  .metric { padding: 12px; }
+  .metric small { font-size: 10px; }
+  .metric strong { font-size: 18px; }
+  .section-heading h2 { font-size: 17px; }
+  .outlet-name { font-size: 14px; }
+  .outlet-stat-label { font-size: 10px; }
+  .outlet-stat-value { font-size: 12px; }
+  .quick-card { min-height: 76px; padding: 10px; }
+  .quick-card strong { font-size: 11px; line-height: 1.35; }
+  .quick-card small { font-size: 9px; }
+  .stepper .step { font-size: 10px; }
+  .wizard-actions .button { min-height: 44px; font-size: 11px; }
+  .bottom-nav small { font-size: 10px; }
+  .attention-row .small-button { min-height: 40px; }
+}
+
+@media (max-width: 390px) {
+  .quick-card { min-height: 78px; padding: 9px; }
+  .quick-card strong { font-size: 10px; }
+  .quick-card small { display: block; font-size: 9px; }
+  .stepper .step { font-size: 9px; }
+  .wizard-actions .button { font-size: 10px; }
+  .outlet-stat-value { font-size: 11px; }
+}

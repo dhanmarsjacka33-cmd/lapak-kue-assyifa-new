@@ -537,8 +537,8 @@ test('frontend blocks an outdated GAS backend before opening operational views',
   assert.match(app, /BACKEND_VERSION_MISMATCH/);
   assert.match(app, /error\.apiAction = action/);
   assert.match(app, /Backend GAS tidak memiliki route aktif untuk action/);
-  assert.match(sw, /lapak-kue-assyifa-shell-v0\.5\.4/);
-  assert.match(index, /Operasional v0\.5\.4/);
+  assert.match(sw, /lapak-kue-assyifa-shell-v0\.5\.5/);
+  assert.match(index, /Operasional v0\.5\.5/);
 });
 
 test('backend route mismatch no longer uses the misleading authentication/database placeholder', () => {
@@ -547,4 +547,41 @@ test('backend route mismatch no longer uses the misleading authentication/databa
   assert.match(router, /action: action/);
   assert.match(router, /Sinkronkan seluruh file source folder gas/);
   assert.doesNotMatch(router, /Fondasi autentikasi dan database sedang diuji terlebih dahulu/);
+});
+
+test('Independent page requests run concurrently and session restore skips redundant auth.me', () => {
+  const app = read('frontend/js/app.js');
+  const connectStart = app.indexOf('  async function connect() {');
+  const connectEnd = app.indexOf('\n  $("#loginForm")', connectStart);
+  const connect = app.slice(connectStart, connectEnd);
+  assert.ok(connect.includes('state.api.request("app.bootstrap"'));
+  assert.equal(connect.includes('state.api.request("auth.me"'), false);
+
+  const ranges = [
+    ['renderAdminDashboard(root)', 'renderEmployeeHome(', ['dashboard.summary.get', 'reports.daily.list']],
+    ['renderEmployeeHome(root)', 'renderEmployeeAttendance(', ['dashboard.summary.get', 'attendance.mine']],
+    ['renderEmployeeStock(root)', 'function activateStockTab(', ['stock.plan.get', 'stock.available']],
+    ['renderEmployeeSales(root)', 'function updateQuantityTotal(', ['products.list', 'sales.draft.get']],
+    ['renderAdminFinance(root)', 'renderAdminStaff(', ['cash.summary.get', 'expenseCategories.list', 'supplierPayables.list']]
+  ];
+  for (const [startName, endName, actions] of ranges) {
+    const start = app.indexOf('async function ' + startName);
+    const end = app.indexOf(endName, start + 1);
+    assert.ok(start >= 0 && end > start, startName + ' must remain present');
+    const section = app.slice(start, end);
+    assert.ok(section.includes('Promise.all('), startName + ' should load independent data in parallel');
+    for (const action of actions) assert.ok(section.includes(action), startName + ' must retain ' + action);
+  }
+});
+
+test('PWA app shell serves cached assets immediately and keeps operational text readable', () => {
+  const sw = read('frontend/sw.js');
+  const css = read('frontend/styles.css');
+  assert.ok(sw.includes('v0.5.5'));
+  assert.ok(sw.includes('caches.match(event.request)'));
+  assert.ok(sw.includes('event.waitUntil(updatePromise.catch'));
+  assert.ok(css.includes('.module-form input, .module-form select, .module-form textarea'));
+  assert.ok(css.includes('font-size: 14px'));
+  assert.ok(css.includes('.nav-button { font-size: 13px; }'));
+  assert.ok(css.includes('.small-button { min-height: 42px; font-size: 12px; }'));
 });
