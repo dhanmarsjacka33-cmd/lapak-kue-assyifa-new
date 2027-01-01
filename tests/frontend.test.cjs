@@ -813,7 +813,8 @@ test('master-data tab changes reset visible rows and never expose an unbounded r
 test('login returns bootstrap data in one request and frontend keeps old-backend fallback', () => {
   const auth = read('gas/AuthService.gs');
   const app = read('frontend/js/app.js');
-  assert.match(auth, /outlets:\s*authListOutlets_\(\{ user: latestUser \}\)/);
+  assert.match(auth, /sessionData\.outlets = authListOutlets_\(\{ user: bootstrapUser \}\)/);
+  assert.match(auth, /lock\.releaseLock\(\);[\s\S]*sessionData\.outlets/);
   assert.match(auth, /appVersion:\s*APP_CONFIG\.APP_VERSION/);
   const start = app.indexOf('$("#loginForm").addEventListener("submit"');
   const end = app.indexOf('document.querySelectorAll(".tab-button")', start);
