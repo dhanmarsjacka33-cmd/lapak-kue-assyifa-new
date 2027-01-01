@@ -25,7 +25,7 @@
   const state = {
     bridge: null, api: null, user: null, sessionToken: null, outlets: [],
     view: "outlets",
-    activeAppView: "", viewRequestId: 0, masterViewRequestId: 0,
+    activeAppView: "", viewRequestId: 0, masterViewRequestId: 0, masterVisibleCount: 40,
     masterSearchTerm: "",
     masterStatusFilter: "ALL",
     mutationInFlight: null,
@@ -375,6 +375,7 @@
   async function selectView(view) {
     if (!VIEW_META[view] || state.user.role !== "ADMIN") return;
     const requestId = ++state.masterViewRequestId;
+    state.masterVisibleCount = 40;
     state.view = view;
     const meta = VIEW_META[view];
     document.querySelectorAll(".tab-button").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
@@ -389,6 +390,7 @@
       const data = await apiCall(meta.action, payload);
       if (requestId !== state.masterViewRequestId || state.activeAppView !== "master-data" || state.view !== view) return;
       state.master[view] = data[meta.key] || [];
+      state.masterVisibleCount = 40;
       if (view === "outlets") {
         state.outlets = state.master.outlets.filter((item) => item.active);
         renderOutlets(state.outlets);
@@ -411,8 +413,23 @@
     return button;
   }
 
-  function renderEntityRows() {
+  const masterSearchIndex = new WeakMap();
+  const MASTER_ROWS_PER_PAGE = 40;
+
+  function getMasterSearchText(row) {
+    if (masterSearchIndex.has(row)) return masterSearchIndex.get(row);
+    const value = Object.keys(row).map((key) => {
+      const item = row[key];
+      return item && typeof item === "object" ? JSON.stringify(item) : String(item === null || item === undefined ? "" : item);
+    }).join(" ").toLocaleLowerCase("id");
+    masterSearchIndex.set(row, value);
+    return value;
+  }
+
+  function renderEntityRows(resetVisible) {
+    if (resetVisible) state.masterVisibleCount = MASTER_ROWS_PER_PAGE;
     const host = $("#entityRows");
+    const loadMore = $("#masterLoadMoreButton");
     host.replaceChildren();
     const allRows = state.master[state.view] || [];
     const query = String($("#masterSearch") && $("#masterSearch").value || "").trim().toLocaleLowerCase("id");
@@ -421,29 +438,21 @@
       const isInactive = row.active === false || row.status === "INACTIVE";
       if (statusFilter === "ACTIVE" && isInactive) return false;
       if (statusFilter === "INACTIVE" && !isInactive) return false;
-      if (!query) return true;
-      return Object.keys(row).map((key) => {
-        const value = row[key];
-        return value && typeof value === "object" ? JSON.stringify(value) : String(value === null || value === undefined ? "" : value);
-      }).join(" ").toLocaleLowerCase("id").includes(query);
+      return !query || getMasterSearchText(row).includes(query);
     });
     const count = $("#masterResultCount");
     if (count) count.textContent = rows.length + " dari " + allRows.length + " data";
-    if (!allRows.length) {
-      const p = document.createElement("p");
-      p.className = "empty-state";
-      p.textContent = "Belum ada data. Gunakan tombol tambah untuk membuat data pertama.";
-      host.appendChild(p);
-      return;
-    }
     if (!rows.length) {
       const p = document.createElement("p");
       p.className = "empty-state";
-      p.textContent = "Tidak ada data yang cocok. Ubah kata kunci atau filter status.";
+      p.textContent = allRows.length ? "Tidak ada data yang cocok. Ubah kata kunci atau filter status." :
+        "Belum ada data. Gunakan tombol tambah untuk membuat data pertama.";
       host.appendChild(p);
+      if (loadMore) loadMore.hidden = true;
       return;
     }
-    rows.forEach((row) => {
+    const visibleRows = rows.slice(0, state.masterVisibleCount);
+    visibleRows.forEach((row) => {
       const card = document.createElement("article");
       card.className = "entity-row";
       const main = document.createElement("div");
@@ -498,6 +507,13 @@
       });
       host.appendChild(card);
     });
+    if (loadMore) {
+      const remaining = rows.length - visibleRows.length;
+      loadMore.hidden = remaining <= 0;
+      loadMore.textContent = remaining > 0
+        ? "Muat " + Math.min(MASTER_ROWS_PER_PAGE, remaining) + " data berikutnya (" + remaining + " tersisa)"
+        : "";
+    }
   }
 
   function closeEditor() {
@@ -2313,11 +2329,17 @@
   document.querySelectorAll(".tab-button").forEach((button) => {
     button.addEventListener("click", () => selectView(button.dataset.view));
   });
+  let masterSearchTimer = null;
   $("#masterSearch").addEventListener("input", () => {
-    renderEntityRows();
+    if (masterSearchTimer) clearTimeout(masterSearchTimer);
+    masterSearchTimer = setTimeout(() => renderEntityRows(true), 160);
   });
   $("#masterStatusFilter").addEventListener("change", () => {
     state.masterStatusFilter = $("#masterStatusFilter").value;
+    renderEntityRows(true);
+  });
+  $("#masterLoadMoreButton").addEventListener("click", () => {
+    state.masterVisibleCount += MASTER_ROWS_PER_PAGE;
     renderEntityRows();
   });
   $("#addEntityButton").addEventListener("click", async () => {
