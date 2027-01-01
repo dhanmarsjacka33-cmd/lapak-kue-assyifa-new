@@ -317,9 +317,21 @@
     }
     try {
       const isMutation = MUTATING_ACTIONS.has(action);
+      const appConfig = typeof window !== "undefined" && window.APP_CONFIG ? window.APP_CONFIG : {};
+      const isTransaction = TRANSACTION_ACTIONS.has(action);
       const requestOptions = isMutation
-        ? { timeoutMs: window.APP_CONFIG.REQUEST_TIMEOUT_MS || 90000, timeoutMessage: "Server belum memastikan hasil transaksi. Jangan kirim ulang sebelum status diperiksa.", uncertain: true }
-        : { timeoutMs: window.APP_CONFIG.READ_REQUEST_TIMEOUT_MS || 25000, timeoutMessage: "Menu belum berhasil dimuat karena server tidak merespons. Periksa koneksi lalu pilih menu kembali.", uncertain: false };
+        ? {
+            timeoutMs: appConfig.REQUEST_TIMEOUT_MS || 90000,
+            timeoutMessage: isTransaction
+              ? "Server belum memastikan hasil transaksi. Jangan kirim ulang sebelum status diperiksa."
+              : "Permintaan server belum selesai. Silakan coba kembali.",
+            uncertain: isTransaction
+          }
+        : {
+            timeoutMs: appConfig.READ_REQUEST_TIMEOUT_MS || 25000,
+            timeoutMessage: "Menu belum berhasil dimuat karena server tidak merespons. Periksa koneksi lalu pilih menu kembali.",
+            uncertain: false
+          };
       const response = await state.api.request(action, payload || {}, state.sessionToken, requestId, requestOptions);
       if (!response.ok) {
         const error = new Error(response.error && response.error.message ? response.error.message : "Permintaan tidak berhasil.");
@@ -821,28 +833,29 @@
         selectView("outlets");
         return;
       }
-      renderAdminView(view, requestId);
+      renderAdminView(view);
     } else {
       $("#adminWorkspace").classList.add("hidden");
       $("#adminOperationalPanel").classList.add("hidden");
       $("#employeeWorkspace").classList.remove("hidden");
-      renderEmployeeView(view, requestId);
+      renderEmployeeView(view);
     }
   }
 
-  async function renderAdminView(view, requestId) {
+  async function renderAdminView(view) {
+    const requestId = state.viewRequestId;
     if (!isCurrentAppView(view, requestId)) return;
     const root = $("#adminModuleRoot");
     if (!root) return;
     root.setAttribute("aria-busy", "true");
     root.innerHTML = '<div class="empty-state" role="status">Memuat menu…</div>';
     try {
-      if (view === "admin-dashboard") await renderAdminDashboard(root, requestId);
-      else if (view === "reports") await renderAdminReports(root, requestId);
-      else if (view === "finance") await renderAdminFinance(root, requestId);
-      else if (view === "staff") await renderAdminStaff(root, requestId);
-      else if (view === "orders") await renderOrdersPlaceholder(root, requestId);
-      else if (view === "recovery") await renderAdminRecovery(root, requestId);
+      if (view === "admin-dashboard") await renderAdminDashboard(root);
+      else if (view === "reports") await renderAdminReports(root);
+      else if (view === "finance") await renderAdminFinance(root);
+      else if (view === "staff") await renderAdminStaff(root);
+      else if (view === "orders") await renderOrdersPlaceholder(root);
+      else if (view === "recovery") await renderAdminRecovery(root);
       else root.innerHTML = '<div class="empty-state">Menu belum tersedia.</div>';
     } catch (error) {
       if (isCurrentAppView(view, requestId)) root.innerHTML = moduleHeader("Terjadi kendala", "Permintaan belum berhasil.") +
@@ -855,21 +868,22 @@
     }
   }
 
-  async function renderEmployeeView(view, requestId) {
+  async function renderEmployeeView(view) {
+    const requestId = state.viewRequestId;
     if (!isCurrentAppView(view, requestId)) return;
     const root = $("#employeeModuleRoot");
     if (!root) return;
     root.setAttribute("aria-busy", "true");
     root.innerHTML = '<div class="empty-state" role="status">Memuat menu…</div>';
     try {
-      if (view === "employee-home") await renderEmployeeHome(root, requestId);
-      else if (view === "attendance") await renderEmployeeAttendance(root, requestId);
-      else if (view === "stock") await renderEmployeeStock(root, requestId);
-      else if (view === "sales") await renderEmployeeSales(root, requestId);
-      else if (view === "closing") await renderEmployeeClosing(root, requestId);
+      if (view === "employee-home") await renderEmployeeHome(root);
+      else if (view === "attendance") await renderEmployeeAttendance(root);
+      else if (view === "stock") await renderEmployeeStock(root);
+      else if (view === "sales") await renderEmployeeSales(root);
+      else if (view === "closing") await renderEmployeeClosing(root);
       else if (view === "advance") renderEmployeeAdvance(root);
-      else if (view === "earnings") await renderEmployeeEarnings(root, requestId);
-      else if (view === "orders") await renderOrdersPlaceholder(root, requestId);
+      else if (view === "earnings") await renderEmployeeEarnings(root);
+      else if (view === "orders") await renderOrdersPlaceholder(root);
       else root.innerHTML = '<div class="empty-state">Menu belum tersedia.</div>';
     } catch (error) {
       if (isCurrentAppView(view, requestId)) root.innerHTML = moduleHeader("Terjadi kendala", "Permintaan belum berhasil.") +
@@ -882,8 +896,8 @@
     }
   }
 
-  async function renderAdminRecovery(root, requestId) {
-    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+  async function renderAdminRecovery(root) {
+    const renderRequestId = state.viewRequestId;
     if (!isCurrentAppView("recovery", renderRequestId)) return;
     const limit = 50;
     let offset = 0;
@@ -958,8 +972,8 @@
     await loadPage(true);
   }
 
-  async function renderAdminDashboard(root, requestId) {
-    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+  async function renderAdminDashboard(root) {
+    const renderRequestId = state.viewRequestId;
     if (!isCurrentAppView("admin-dashboard", renderRequestId)) return;
     const firstOfMonth = state.businessDate.slice(0, 7) + "-01";
     const [data, queue] = await Promise.all([
@@ -1029,8 +1043,8 @@
       '</div>' + moduleMessageHtml();
   }
 
-  async function renderEmployeeHome(root, requestId) {
-    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+  async function renderEmployeeHome(root) {
+    const renderRequestId = state.viewRequestId;
     if (!isCurrentAppView("employee-home", renderRequestId)) return;
     const [data, attendance] = await Promise.all([
       apiCall("dashboard.summary.get", { outletId: state.selectedOutletId, businessDate: state.businessDate }),
@@ -1113,8 +1127,8 @@
     });
   }
 
-  async function renderEmployeeAttendance(root, requestId) {
-    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+  async function renderEmployeeAttendance(root) {
+    const renderRequestId = state.viewRequestId;
     if (!isCurrentAppView("attendance", renderRequestId)) return;
     const result = await apiCall("attendance.mine", { fromDate: state.businessDate, toDate: state.businessDate });
     const records = result.attendances || [];
@@ -1173,8 +1187,8 @@
     host.appendChild(row);
   }
 
-  async function renderEmployeeStock(root, requestId) {
-    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+  async function renderEmployeeStock(root) {
+    const renderRequestId = state.viewRequestId;
     if (!isCurrentAppView("stock", renderRequestId)) return;
     const [plan, stock] = await Promise.all([
       apiCall("stock.plan.get", { outletId: state.selectedOutletId, businessDate: state.businessDate }),
@@ -1345,8 +1359,8 @@
     });
   }
 
-  async function renderEmployeeSales(root, requestId) {
-    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+  async function renderEmployeeSales(root) {
+    const renderRequestId = state.viewRequestId;
     if (!isCurrentAppView("sales", renderRequestId)) return;
     const [productsData, draft] = await Promise.all([
       apiCall("products.list", { activeOnly: true }),
@@ -1446,8 +1460,8 @@
     });
   }
 
-  async function renderEmployeeClosing(root, requestId) {
-    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+  async function renderEmployeeClosing(root) {
+    const renderRequestId = state.viewRequestId;
     if (!isCurrentAppView("closing", renderRequestId)) return;
     const [draft, categories, payableData] = await Promise.all([
       apiCall("sales.draft.get", { outletId: state.selectedOutletId, businessDate: state.businessDate }),
@@ -1700,8 +1714,8 @@
     });
   }
 
-  async function renderEmployeeEarnings(root, requestId) {
-    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+  async function renderEmployeeEarnings(root) {
+    const renderRequestId = state.viewRequestId;
     if (!isCurrentAppView("earnings", renderRequestId)) return;
     const data = await apiCall("earnings.mine", { fromDate: "2000-01-01", toDate: state.businessDate });
     if (!isCurrentAppView("earnings", renderRequestId)) return;
@@ -1726,8 +1740,8 @@
     });
   }
 
-  async function renderAdminReports(root, requestId) {
-    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+  async function renderAdminReports(root) {
+    const renderRequestId = state.viewRequestId;
     if (!isCurrentAppView("reports", renderRequestId)) return;
     const suppliersData = await apiCall("suppliers.list", { activeOnly: false });
     const externalSuppliers = (suppliersData.suppliers || []).filter((item) => item.supplierType === "EXTERNAL");
@@ -1897,8 +1911,8 @@
     try { await renderList(); } catch (error) { renderError(error.message); }
   }
 
-  async function renderAdminFinance(root, requestId) {
-    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+  async function renderAdminFinance(root) {
+    const renderRequestId = state.viewRequestId;
     if (!isCurrentAppView("finance", renderRequestId)) return;
     const outlets = state.outlets;
     const outletId = state.selectedOutletId || (outlets[0] && outlets[0].outletId);
@@ -1978,8 +1992,8 @@
     });
   }
 
-  async function renderAdminStaff(root, requestId) {
-    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+  async function renderAdminStaff(root) {
+    const renderRequestId = state.viewRequestId;
     if (!isCurrentAppView("staff", renderRequestId)) return;
     const dateParts = state.businessDate.split("-").map(Number);
     const attendanceFromDate = new Date(Date.UTC(dateParts[0], dateParts[1] - 1, dateParts[2] - 29)).toISOString().slice(0, 10);
@@ -2070,8 +2084,8 @@
     }));
   }
 
-  async function renderOrdersPlaceholder(root, requestId) {
-    const renderRequestId = requestId === undefined ? state.viewRequestId : requestId;
+  async function renderOrdersPlaceholder(root) {
+    const renderRequestId = state.viewRequestId;
     if (!isCurrentAppView("orders", renderRequestId)) return;
     const [productsData, supplierData, stockData, ordersData] = await Promise.all([
       apiCall("products.list", { activeOnly: true }),
