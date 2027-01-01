@@ -86,11 +86,14 @@ function makeApiCallHarness(request) {
     sessionToken: 'session-token',
     user: { userId: 'employee-1' },
     pendingOperation: null,
-    mutationInFlight: null
+    mutationInFlight: null,
+    masterLoadedAt: {}
   };
   const logoutButton = { disabled: false };
   const context = {
     state,
+    transientReadCache: new Map(),
+    transientReadCacheEpoch: 0,
     $: () => logoutButton,
     handleSessionAuthError: () => false,
     MUTATING_ACTIONS: new Set(['auth.login', 'auth.logout', 'sales.draft.save', 'orders.create', 'operations.status.get']),
