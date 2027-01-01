@@ -810,6 +810,22 @@ test('master-data tab changes reset visible rows and never expose an unbounded r
   assert.match(app, /if \(loadMore\) \{[\s\S]*?loadMore\.hidden = remaining <= 0/);
 });
 
+test('employee home renders usable navigation before waiting for independent dashboard reads', () => {
+  const app = read('frontend/js/app.js');
+  const config = read('frontend/js/config.js');
+  const start = app.indexOf('  async function renderEmployeeHome(root) {');
+  const end = app.indexOf('  async function renderEmployeeAttendance(root) {', start);
+  const home = app.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(home, /root\\.innerHTML =[\\s\\S]*?quickHtml[\\s\\S]*?Memuat ringkasan lapak dan absensi/);
+  assert.match(home, /Promise\\.allSettled\\(/);
+  assert.doesNotMatch(home, /Promise\\.all\\(/);
+  assert.match(home, /!attendanceAvailable[\\s\\S]*?Muat ulang status absensi/);
+  assert.match(home, /Coba muat ulang/);
+  assert.match(config, /DASHBOARD_REQUEST_TIMEOUT_MS:\\s*12000/);
+  assert.match(app, /isEmployeeHomeRead[\\s\\S]*?DASHBOARD_REQUEST_TIMEOUT_MS/);
+});
+
 test('login returns bootstrap data in one request and frontend keeps old-backend fallback', () => {
   const auth = read('gas/AuthService.gs');
   const app = read('frontend/js/app.js');
