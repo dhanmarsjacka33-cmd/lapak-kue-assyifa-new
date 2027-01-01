@@ -577,7 +577,7 @@ test('Independent page requests run concurrently and session restore skips redun
 test('PWA app shell serves cached assets immediately and keeps operational text readable', () => {
   const sw = read('frontend/sw.js');
   const css = read('frontend/styles.css');
-  assert.ok(sw.includes('v0.6.0'));
+  assert.ok(sw.includes('v0.6.1'));
   assert.ok(sw.includes('caches.match(event.request)'));
   assert.ok(sw.includes('event.waitUntil(updatePromise.catch'));
   assert.ok(css.includes('.module-form input, .module-form select, .module-form textarea'));
@@ -750,4 +750,38 @@ test('Mobile accessibility keeps touch targets, visible keyboard focus and reduc
   assert.match(css, /prefers-reduced-motion: reduce/);
   assert.match(css, /max-width:360px/);
   assert.match(css, /env\(safe-area-inset-bottom\)/);
+});
+
+
+test('rapid navigation keeps the latest selected menu and ignores stale server responses', () => {
+  const app = read('frontend/js/app.js');
+  assert.match(app, /viewRequestId:\\s*0/);
+  assert.match(app, /function isCurrentAppView\\(view, requestId\\)/);
+  assert.match(app, /const requestId = \\+\\+state\\.viewRequestId/);
+  assert.match(app, /if \\(!isCurrentAppView\\(view, requestId\\)\\) return/);
+  for (const route of ['admin-dashboard', 'reports', 'finance', 'staff', 'recovery', 'employee-home', 'attendance', 'stock', 'sales', 'closing', 'earnings', 'orders']) {
+    assert.ok(app.includes('isCurrentAppView("' + route + '", renderRequestId)'), 'stale render guard missing for ' + route);
+  }
+  assert.match(app, /setAttribute\\("aria-busy", "true"\\)/);
+  assert.match(app, /setAttribute\\("aria-busy", "false"\\)/);
+});
+
+test('master-data tabs ignore delayed responses from tabs no longer selected', () => {
+  const app = read('frontend/js/app.js');
+  assert.match(app, /masterViewRequestId:\\s*0/);
+  assert.match(app, /const requestId = \\+\\+state\\.masterViewRequestId/);
+  assert.match(app, /requestId !== state\\.masterViewRequestId \\|\\| state\\.activeAppView !== "master-data" \\|\\| state\\.view !== view/);
+});
+
+test('read-only menu requests have a bounded retryable timeout while mutations retain the longer window', () => {
+  const config = read('frontend/js/config.js');
+  const app = read('frontend/js/app.js');
+  const api = read('frontend/js/api-client.js');
+  const bridge = read('frontend/js/bridge-client.js');
+  assert.match(config, /READ_REQUEST_TIMEOUT_MS:\\s*25000/);
+  assert.match(app, /READ_REQUEST_TIMEOUT_MS \\|\\| 25000/);
+  assert.match(app, /REQUEST_TIMEOUT_MS \\|\\| 90000/);
+  assert.match(api, /this\\.bridge\\.request\\(envelope, options \\|\\| \\{\\}\\)/);
+  assert.match(bridge, /Number\\(options\\.timeoutMs\\) \\|\\| this\\.timeoutMs/);
+  assert.match(bridge, /error\\.uncertain = options\\.uncertain === true/);
 });
