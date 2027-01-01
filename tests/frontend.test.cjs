@@ -577,7 +577,7 @@ test('Independent page requests run concurrently and session restore skips redun
 test('PWA app shell serves cached assets immediately and keeps operational text readable', () => {
   const sw = read('frontend/sw.js');
   const css = read('frontend/styles.css');
-  assert.ok(sw.includes('v0.5.5'));
+  assert.ok(sw.includes('v0.6.0'));
   assert.ok(sw.includes('caches.match(event.request)'));
   assert.ok(sw.includes('event.waitUntil(updatePromise.catch'));
   assert.ok(css.includes('.module-form input, .module-form select, .module-form textarea'));
@@ -715,4 +715,20 @@ test('Employee closing wizard announces the active step to assistive technology'
   assert.match(closing, /setAttribute\("aria-current", "step"\)/);
   assert.match(closing, /setAttribute\("aria-pressed", String\(current\)\)/);
   assert.match(closing, /dailyReport\.submit/);
+});
+
+test('Sales context changes reload the correct draft and protect unsaved product/payment input', () => {
+  const app = read('frontend/js/app.js');
+  const start = app.indexOf('  async function renderEmployeeSales(root) {');
+  const end = app.indexOf('  async function renderEmployeeClosing(', start);
+  const sales = app.slice(start,end);
+  assert.match(sales, /id="salesContextForm"/);
+  assert.match(sales, /salesContextForm.*submit|salesContextForm/);
+  assert.match(sales, /sales\.draft\.get/);
+  assert.match(sales, /hasUnsavedQuantities/);
+  assert.match(sales, /hasUnsavedPayments/);
+  assert.match(sales, /Ganti lapak\/tanggal dan buang perubahan tersebut/);
+  assert.match(sales, /state\.selectedOutletId = nextOutletId/);
+  assert.match(sales, /await renderEmployeeSales\(root\)/);
+  assert.doesNotMatch(sales.slice(sales.indexOf('$("#salesForm").addEventListener("submit"')), /state\.selectedOutletId = form\.querySelector/);
 });
