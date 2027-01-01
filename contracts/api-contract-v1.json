@@ -862,9 +862,11 @@
         "outletId": "optional UUID",
         "fromDate": "optional YYYY-MM-DD",
         "toDate": "optional YYYY-MM-DD",
-        "status": "optional"
+        "status": "optional",
+        "limit": "optional integer, default 50, maximum 100",
+        "offset": "optional non-negative integer"
       },
-      "returns": "orders visible to the current role with lines and status"
+      "returns": "one page of orders visible to the current role, including lines and pagination metadata"
     },
     {
       "action": "orders.status.update",

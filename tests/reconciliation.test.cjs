@@ -295,3 +295,52 @@ test('operating profit subtracts Beli Putus capital, supplier rights and expense
   assert.equal(result.operationalExpenses, 50);
   assert.equal(result.operatingProfit, 650);
 });
+
+
+test('committed operation snapshots are reused and invalidated after journal or ledger writes', () => {
+  const dbSource = fs.readFileSync(path.join(root, 'gas/Db.gs'), 'utf8');
+  const operationsSource = fs.readFileSync(path.join(root, 'gas/OperationsService.gs'), 'utf8');
+  const tables = {
+    RequestIdempotency: [
+      { request_id: 'r-1', status: 'COMMITTED' },
+      { request_id: 'r-pending', status: 'PREPARED' }
+    ],
+    MoneyLedger: [
+      { money_account_id: 'wallet-1', amount: 100, direction: 'IN', request_id: 'r-1' },
+      { money_account_id: 'wallet-1', amount: 50, direction: 'OUT', request_id: 'r-pending' }
+    ]
+  };
+  const reads = Object.create(null);
+  const context = {};
+  vm.runInNewContext(dbSource, context);
+  context.dbReadObjects_ = (table) => {
+    reads[table] = (reads[table] || 0) + 1;
+    return (tables[table] || []).map((row) => Object.assign({}, row));
+  };
+  vm.runInNewContext(operationsSource, context);
+
+  const first = context.opReadCommitted_('MoneyLedger');
+  const second = context.opReadCommitted_('MoneyLedger');
+  assert.equal(first.length, 1);
+  assert.equal(second.length, 1);
+  assert.equal(reads.RequestIdempotency, 1, 'Committed request journal should only be indexed once');
+  assert.equal(reads.MoneyLedger, 1, 'Committed ledger rows should be filtered once');
+  first[0].amount = 999;
+  assert.equal(context.opReadCommitted_('MoneyLedger')[0].amount, 100, 'Consumers must not mutate the cached snapshot');
+
+  tables.RequestIdempotency.push({ request_id: 'r-2', status: 'COMMITTED' });
+  tables.MoneyLedger.push({ money_account_id: 'wallet-1', amount: 25, direction: 'IN', request_id: 'r-2' });
+  context.dbInvalidateDerivedCaches_('RequestIdempotency');
+  const afterCommit = context.opReadCommitted_('MoneyLedger');
+  assert.equal(afterCommit.length, 2);
+  assert.equal(reads.RequestIdempotency, 2);
+  assert.equal(reads.MoneyLedger, 2);
+
+  const firstBalance = context.opAccountBalances_()['wallet-1'];
+  assert.equal(firstBalance, 125);
+  context.dbInvalidateDerivedCaches_('MoneyLedger');
+  tables.MoneyLedger.push({ money_account_id: 'wallet-1', amount: 10, direction: 'OUT', request_id: 'r-2' });
+  const nextBalance = context.opAccountBalances_()['wallet-1'];
+  assert.equal(nextBalance, 115, 'Ledger writes must invalidate the derived balance index');
+});
+

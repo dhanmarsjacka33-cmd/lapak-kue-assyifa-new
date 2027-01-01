@@ -444,6 +444,40 @@ test('employee dashboard summary avoids admin-only finance aggregation and never
   assert.doesNotMatch(employeePath, /dbReadObjects_\("Outlets"\)\.filter/);
 });
 
+test('hot-path backend readers avoid repeated nested scans and order reads are paginated', () => {
+  const operations = fs.readFileSync(path.join(root, 'gas/OperationsService.gs'), 'utf8');
+  const orders = fs.readFileSync(path.join(root, 'gas/OrderService.gs'), 'utf8');
+  const master = fs.readFileSync(path.join(root, 'gas/MasterDataService.gs'), 'utf8');
+  const finance = fs.readFileSync(path.join(root, 'gas/FinanceService.gs'), 'utf8');
+
+  const stock = operations.slice(operations.indexOf('function opStockForOutlet_('), operations.indexOf('\nfunction opEnsureMoneyAccount_', operations.indexOf('function opStockForOutlet_(')));
+  assert.match(stock, /productById/);
+  assert.match(stock, /supplierById/);
+  assert.doesNotMatch(stock, /receipts\.map[\s\S]*?products\.filter|receipts\.map[\s\S]*?suppliers\.filter/);
+
+  const orderListStart = orders.indexOf('function ordersList_(');
+  const orderListEnd = orders.indexOf('\nfunction ordersUpdateStatus_', orderListStart);
+  const orderList = orders.slice(orderListStart, orderListEnd);
+  assert.match(orderList, /limit: limit, offset: offset, total: total, hasMore:/);
+  assert.match(orderList, /pageOrderIds/);
+  assert.doesNotMatch(orderList, /outlets\.filter|products\.filter|lines\.filter/);
+
+  const employeeListStart = master.indexOf('function masterEmployeesList_(');
+  const employeeListEnd = master.indexOf('\nfunction masterEmployeesSave_', employeeListStart);
+  const employeeList = master.slice(employeeListStart, employeeListEnd);
+  assert.match(employeeList, /userByEmployee/);
+  assert.match(employeeList, /accessByEmployee/);
+  assert.match(employeeList, /outletById/);
+  assert.match(employeeList, /ratesByEmployee/);
+  assert.doesNotMatch(employeeList, /users\.filter|access\.filter|outlets\.filter|rates\.filter/);
+
+  const payableStart = finance.indexOf('function financeSupplierPayablesList_(');
+  const payableEnd = finance.indexOf('\nfunction financeSupplierPaymentsCreate_', payableStart);
+  const payableList = finance.slice(payableStart, payableEnd);
+  assert.match(payableList, /balanceBySupplier/);
+  assert.doesNotMatch(payableList, /ledger\.filter/);
+});
+
 test('API actions, contract and router are synchronized', () => {
   const actionsSource = fs.readFileSync(path.join(root, 'gas/ApiActions.gs'), 'utf8');
   const router = fs.readFileSync(path.join(root, 'gas/ApiRouter.gs'), 'utf8');

@@ -540,8 +540,8 @@ test('frontend blocks an outdated GAS backend before opening operational views',
   assert.match(app, /BACKEND_VERSION_MISMATCH/);
   assert.match(app, /error\.apiAction = action/);
   assert.match(app, /Backend GAS tidak memiliki route aktif untuk action/);
-  assert.match(sw, /lapak-kue-assyifa-shell-v0\.6\.4/);
-  assert.match(index, /Operasional v0\.6\.4/);
+  assert.match(sw, /lapak-kue-assyifa-shell-v0\.6\.5/);
+  assert.match(index, /Operasional v0\.6\.5/);
 });
 
 test('backend route mismatch no longer uses the misleading authentication/database placeholder', () => {
@@ -581,7 +581,7 @@ test('Independent page requests run concurrently and session restore skips redun
 test('PWA app shell serves cached assets immediately and keeps operational text readable', () => {
   const sw = read('frontend/sw.js');
   const css = read('frontend/styles.css');
-  assert.ok(sw.includes('v0.6.4'));
+  assert.ok(sw.includes('v0.6.5'));
   assert.ok(sw.includes('caches.match(event.request)'));
   assert.ok(sw.includes('event.waitUntil(updatePromise.catch'));
   assert.ok(css.includes('.module-form input, .module-form select, .module-form textarea'));
@@ -809,6 +809,19 @@ test('master-data tab changes reset visible rows and never expose an unbounded r
   assert.match(app, /state\.masterVisibleCount = 40;\s*state\.view = view/);
   assert.match(app, /state\.masterVisibleCount = 40;/);
   assert.match(app, /if \(loadMore\) \{[\s\S]*?loadMore\.hidden = remaining <= 0/);
+});
+
+test('customer order screen loads bounded pages and appends later pages without replacing the form', () => {
+  const app = read('frontend/js/app.js');
+  const start = app.indexOf('  async function renderOrdersPlaceholder(root) {');
+  const end = app.indexOf('  function reportConnectionError(error)', start);
+  const section = app.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(section, /limit: pageLimit/);
+  assert.match(section, /const pageLimit = 50/);
+  assert.match(section, /orderList\.insertAdjacentHTML\("beforeend"/);
+  assert.match(section, /Muat pesanan lainnya/);
+  assert.match(section, /Promise\.all\(/);
 });
 
 test('employee home renders usable navigation before waiting for independent dashboard reads', () => {

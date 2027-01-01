@@ -92,7 +92,7 @@ function routeRequest_(request) {
   if (action === "earnings.withdrawal.pay") return payrollWithdrawalPay_(context, request.payload || {}, request);
   if (action === "earnings.withdrawal.reject") return payrollWithdrawalReject_(context, request.payload || {}, request);
   if (action === "orders.create") return ordersCreate_(context, request.payload || {}, request);
-  if (action === "orders.list") return { orders: ordersList_(context, request.payload || {}) };
+  if (action === "orders.list") return ordersList_(context, request.payload || {});
   if (action === "orders.status.update") return ordersUpdateStatus_(context, request.payload || {}, request);
   if (action === "orders.cancel") return ordersCancel_(context, request.payload || {}, request);
   if (action === "dashboard.summary.get") return financeDashboardSummary_(context, request.payload || {});

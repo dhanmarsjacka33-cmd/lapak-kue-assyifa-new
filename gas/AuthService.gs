@@ -259,24 +259,32 @@ function requireRole_(context, allowedRoles) {
   if (allowedRoles.indexOf(String(context.user.role)) < 0) throw appError_("FORBIDDEN", "Anda tidak memiliki izin untuk tindakan ini.");
 }
 
-function employeeCanAccessOutlet_(user, outletId) {
-  if (String(user.role) === "ADMIN") return true;
-  if (!user.employee_id) return false;
+function employeeAccessibleOutletIds_(user) {
+  const allowed = Object.create(null);
+  if (!user || String(user.role) === "ADMIN" || !user.employee_id) return allowed;
 
-  // Employment status is an independent server-side gate. Access rows may take
-  // longer to be closed during a recovery scenario, but an inactive employee
-  // must lose outlet access immediately.
+  // Read employment once and build the complete current access set once.
+  // The caller can safely reuse this set when filtering many rows.
   const employee = dbFindOne_("Employees", function (row) {
     return String(row.employee_id) === String(user.employee_id) && String(row.employment_status) === "ACTIVE";
   });
-  if (!employee) return false;
+  if (!employee) return allowed;
 
   const today = Utilities.formatDate(serverNow_(), APP_CONFIG.TIMEZONE, "yyyy-MM-dd");
-  return dbReadObjects_("EmployeeOutletAccess").some(function (row) {
+  dbReadObjects_("EmployeeOutletAccess").forEach(function (row) {
     const from = dateOnly_(row.valid_from);
     const to = row.valid_to ? dateOnly_(row.valid_to) : "9999-12-31";
-    return String(row.employee_id) === String(user.employee_id) && String(row.outlet_id) === String(outletId) && isTrue_(row.is_active) && from <= today && today <= to;
+    if (String(row.employee_id) === String(user.employee_id) && isTrue_(row.is_active) && from <= today && today <= to) {
+      allowed[String(row.outlet_id)] = true;
+    }
   });
+  return allowed;
+}
+
+function employeeCanAccessOutlet_(user, outletId) {
+  if (String(user && user.role) === "ADMIN") return true;
+  const allowed = employeeAccessibleOutletIds_(user);
+  return allowed[String(outletId)] === true;
 }
 
 function dateOnly_(value) {
@@ -293,8 +301,10 @@ function assertOutletAccess_(context, outletId) {
 }
 
 function authListOutlets_(context) {
+  const isAdmin = String(context.user.role) === "ADMIN";
+  const allowedOutletIds = isAdmin ? null : employeeAccessibleOutletIds_(context.user);
   const outlets = dbReadObjects_("Outlets").filter(function (row) {
-    return isTrue_(row.is_active) && (String(context.user.role) === "ADMIN" || employeeCanAccessOutlet_(context.user, row.outlet_id));
+    return isTrue_(row.is_active) && (isAdmin || allowedOutletIds[String(row.outlet_id)] === true);
   });
   return outlets.map(function (row) {
     return { outletId: String(row.outlet_id), outletCode: String(row.outlet_code), outletName: String(row.outlet_name), address: row.address || "", timezone: row.timezone || APP_CONFIG.TIMEZONE };
