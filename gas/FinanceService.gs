@@ -308,12 +308,76 @@ function financeCashSummaryGet_(context, payload) {
 function financeDashboardSummary_(context, payload) {
   const date = mdDate_(payload.businessDate, "Tanggal dashboard", mdToday_());
   let outletId = mdText_(payload.outletId, "Lapak", 80, false);
-  if (String(context.user.role) === "EMPLOYEE" && !outletId) {
-    const access = dbReadObjects_("EmployeeOutletAccess").filter(function (row) {
-      return String(row.employee_id) === String(context.user.employee_id) && isTrue_(row.is_active);
-    })[0];
-    outletId = access ? String(access.outlet_id) : "";
+
+  // Karyawan hanya membutuhkan ringkasan lapak tugas dan saldo penghasilannya.
+  // Jangan jalankan kalkulasi laba/rekap kas pusat milik Admin pada setiap login Karyawan.
+  if (String(context.user.role) === "EMPLOYEE") {
+    if (!context.user.employee_id) throw appError_("FORBIDDEN", "Akun karyawan belum terhubung ke data karyawan.");
+
+    if (!outletId) {
+      const assignedOutlet = payrollEmployeeOutlet_(context.user.employee_id);
+      outletId = assignedOutlet ? String(assignedOutlet.outlet_id) : "";
+    }
+
+    if (!outletId) {
+      return {
+        businessDate: date,
+        outlets: [],
+        pendingReports: 0,
+        totals: {
+          grossSales: 0, physicalWallet: 0, centralCash: 0, bankBalance: 0,
+          cashConsolidated: 0, qrisTransferAwaitingSettlement: 0,
+          operatingProfit: 0, buyPutusCapitalCost: 0, supplierRights: 0,
+          operationalExpenses: 0
+        },
+        myEarningsBalance: payrollEmployeeBalance_(context.user.employee_id)
+      };
+    }
+
+    const outlet = assertOutletAccess_(context, outletId);
+    const day = opFindOutletDay_(outlet.outlet_id, date);
+    const sales = day ? opReadCommitted_("DailySales")
+      .filter(function (row) {
+        return String(row.outlet_day_id) === String(day.outlet_day_id) &&
+          ["DRAFT", "SUBMITTED", "APPROVED"].indexOf(String(row.status)) >= 0;
+      })
+      .sort(function (a, b) { return String(b.created_at).localeCompare(String(a.created_at)); })[0] : null;
+    const stock = opStockForOutlet_(outlet.outlet_id);
+    const stockUnits = stock.reduce(function (sum, item) {
+      return sum + Number(item.quantityAvailable || 0);
+    }, 0);
+    const physicalWallet = opAccountBalance_(outlet.wallet_account_id);
+    const item = {
+      outletId: String(outlet.outlet_id),
+      outletName: String(outlet.outlet_name),
+      dayStatus: day ? String(day.status) : "NOT_OPEN",
+      grossSales: sales ? Number(sales.gross_sales_amount || 0) : 0,
+      quantitySold: sales ? Number(sales.total_qty_sold || 0) : 0,
+      stockUnits: stockUnits,
+      productsInStock: stock.length,
+      physicalWallet: physicalWallet
+    };
+
+    return {
+      businessDate: date,
+      outlets: [item],
+      pendingReports: 0,
+      totals: {
+        grossSales: item.grossSales,
+        physicalWallet: physicalWallet,
+        centralCash: 0,
+        bankBalance: 0,
+        cashConsolidated: physicalWallet,
+        qrisTransferAwaitingSettlement: 0,
+        operatingProfit: 0,
+        buyPutusCapitalCost: 0,
+        supplierRights: 0,
+        operationalExpenses: 0
+      },
+      myEarningsBalance: payrollEmployeeBalance_(context.user.employee_id)
+    };
   }
+
   if (outletId) assertOutletAccess_(context, outletId);
   const outlets = outletId ? [mdFind_("Outlets", "outlet_id", outletId)] : dbReadObjects_("Outlets").filter(function (row) { return isTrue_(row.is_active); });
   const results = outlets.filter(Boolean).map(function (outlet) {
@@ -339,8 +403,7 @@ function financeDashboardSummary_(context, payload) {
   const bankBalance = bankAccount ? opAccountBalance_(bankAccount.money_account_id) : 0;
   const qrisPending = accounts.filter(function (row) { return row.account_type === "QRIS_CLEARING"; }).reduce(function (sum, row) { return sum + opAccountBalance_(row.money_account_id); }, 0);
   const physicalWalletTotal = results.reduce(function (sum, item) { return sum + item.physicalWallet; }, 0);
-  const pendingReports = String(context.user.role) === "ADMIN" ? opReadCommitted_("DailyReports").filter(function (row) { return row.status === "SUBMITTED"; }).length : 0;
-  const myEarnings = String(context.user.role) === "EMPLOYEE" ? payrollEmployeeBalance_(context.user.employee_id) : null;
+  const pendingReports = opReadCommitted_("DailyReports").filter(function (row) { return row.status === "SUBMITTED"; }).length;
   return {
     businessDate: date, outlets: results, pendingReports: pendingReports,
     totals: {
@@ -355,10 +418,10 @@ function financeDashboardSummary_(context, payload) {
       supplierRights: results.reduce(function (sum, item) { return sum + Number(item.profit.supplierRights || 0); }, 0),
       operationalExpenses: results.reduce(function (sum, item) { return sum + Number(item.profit.operationalExpenses || 0); }, 0)
     },
-    pendingReports: pendingReports, myEarningsBalance: myEarnings
+    pendingReports: pendingReports,
+    myEarningsBalance: null
   };
 }
-
 
 function financeProfitForOutletPeriod_(outletId, fromDate, toDate) {
   const dayMap = {};
