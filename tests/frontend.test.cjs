@@ -537,8 +537,8 @@ test('frontend blocks an outdated GAS backend before opening operational views',
   assert.match(app, /BACKEND_VERSION_MISMATCH/);
   assert.match(app, /error\.apiAction = action/);
   assert.match(app, /Backend GAS tidak memiliki route aktif untuk action/);
-  assert.match(sw, /lapak-kue-assyifa-shell-v0\.6\.0/);
-  assert.match(index, /Operasional v0\.6\.0/);
+  assert.match(sw, /lapak-kue-assyifa-shell-v0\.6\.1/);
+  assert.match(index, /Operasional v0\.6\.1/);
 });
 
 test('backend route mismatch no longer uses the misleading authentication/database placeholder', () => {
@@ -755,22 +755,22 @@ test('Mobile accessibility keeps touch targets, visible keyboard focus and reduc
 
 test('rapid navigation keeps the latest selected menu and ignores stale server responses', () => {
   const app = read('frontend/js/app.js');
-  assert.match(app, /viewRequestId:\\s*0/);
-  assert.match(app, /function isCurrentAppView\\(view, requestId\\)/);
-  assert.match(app, /const requestId = \\+\\+state\\.viewRequestId/);
-  assert.match(app, /if \\(!isCurrentAppView\\(view, requestId\\)\\) return/);
+  assert.match(app, /viewRequestId:\s*0/);
+  assert.match(app, /function isCurrentAppView\(view, requestId\)/);
+  assert.match(app, /const requestId = \+\+state\.viewRequestId/);
+  assert.match(app, /if \(!isCurrentAppView\(view, requestId\)\) return/);
   for (const route of ['admin-dashboard', 'reports', 'finance', 'staff', 'recovery', 'employee-home', 'attendance', 'stock', 'sales', 'closing', 'earnings', 'orders']) {
     assert.ok(app.includes('isCurrentAppView("' + route + '", renderRequestId)'), 'stale render guard missing for ' + route);
   }
-  assert.match(app, /setAttribute\\("aria-busy", "true"\\)/);
-  assert.match(app, /setAttribute\\("aria-busy", "false"\\)/);
+  assert.match(app, /setAttribute\("aria-busy", "true"\)/);
+  assert.match(app, /setAttribute\("aria-busy", "false"\)/);
 });
 
 test('master-data tabs ignore delayed responses from tabs no longer selected', () => {
   const app = read('frontend/js/app.js');
-  assert.match(app, /masterViewRequestId:\\s*0/);
-  assert.match(app, /const requestId = \\+\\+state\\.masterViewRequestId/);
-  assert.match(app, /requestId !== state\\.masterViewRequestId \\|\\| state\\.activeAppView !== "master-data" \\|\\| state\\.view !== view/);
+  assert.match(app, /masterViewRequestId:\s*0/);
+  assert.match(app, /const requestId = \+\+state\.masterViewRequestId/);
+  assert.match(app, /requestId !== state\.masterViewRequestId \|\| state\.activeAppView !== "master-data" \|\| state\.view !== view/);
 });
 
 test('read-only menu requests have a bounded retryable timeout while mutations retain the longer window', () => {
@@ -778,10 +778,10 @@ test('read-only menu requests have a bounded retryable timeout while mutations r
   const app = read('frontend/js/app.js');
   const api = read('frontend/js/api-client.js');
   const bridge = read('frontend/js/bridge-client.js');
-  assert.match(config, /READ_REQUEST_TIMEOUT_MS:\\s*25000/);
-  assert.match(app, /READ_REQUEST_TIMEOUT_MS \\|\\| 25000/);
-  assert.match(app, /REQUEST_TIMEOUT_MS \\|\\| 90000/);
-  assert.match(api, /this\\.bridge\\.request\\(envelope, options \\|\\| \\{\\}\\)/);
-  assert.match(bridge, /Number\\(options\\.timeoutMs\\) \\|\\| this\\.timeoutMs/);
-  assert.match(bridge, /error\\.uncertain = options\\.uncertain === true/);
+  assert.match(config, /READ_REQUEST_TIMEOUT_MS:\s*25000/);
+  assert.match(app, /READ_REQUEST_TIMEOUT_MS \|\| 25000/);
+  assert.match(app, /REQUEST_TIMEOUT_MS \|\| 90000/);
+  assert.match(api, /this\.bridge\.request\(envelope, options \|\| \{\}\)/);
+  assert.match(bridge, /Number\(options\.timeoutMs\) \|\| this\.timeoutMs/);
+  assert.match(bridge, /error\.uncertain = options\.uncertain === true/);
 });
