@@ -537,8 +537,8 @@ test('frontend blocks an outdated GAS backend before opening operational views',
   assert.match(app, /BACKEND_VERSION_MISMATCH/);
   assert.match(app, /error\.apiAction = action/);
   assert.match(app, /Backend GAS tidak memiliki route aktif untuk action/);
-  assert.match(sw, /lapak-kue-assyifa-shell-v0\\.5\\.5/);
-  assert.match(index, /Operasional v0\\.5\\.5/);
+  assert.match(sw, /lapak-kue-assyifa-shell-v0\.5\.5/);
+  assert.match(index, /Operasional v0\.5\.5/);
 });
 
 test('backend route mismatch no longer uses the misleading authentication/database placeholder', () => {
@@ -552,7 +552,7 @@ test('backend route mismatch no longer uses the misleading authentication/databa
 test('Independent page requests run concurrently and session restore skips redundant auth.me', () => {
   const app = read('frontend/js/app.js');
   const connectStart = app.indexOf('  async function connect() {');
-  const connectEnd = app.indexOf('\\n  $("#loginForm")', connectStart);
+  const connectEnd = app.indexOf('\n  $("#loginForm")', connectStart);
   const connect = app.slice(connectStart, connectEnd);
   assert.ok(connect.includes('state.api.request("app.bootstrap"'));
   assert.equal(connect.includes('state.api.request("auth.me"'), false);
