@@ -143,13 +143,22 @@ function opAppendMoney_(accountId, outletDayId, entryType, direction, amount, me
   return id;
 }
 
-function opAccountBalance_(accountId) {
-  return opReadCommitted_("MoneyLedger").filter(function (row) {
-    return String(row.money_account_id) === String(accountId);
-  }).reduce(function (sum, row) {
+function opAccountBalances_() {
+  const runtimeCache = typeof DB_RUNTIME_CACHE_ !== "undefined" ? DB_RUNTIME_CACHE_ : null;
+  if (runtimeCache && runtimeCache.accountBalances) return runtimeCache.accountBalances;
+
+  const balances = Object.create(null);
+  opReadCommitted_("MoneyLedger").forEach(function (row) {
+    const accountId = String(row.money_account_id);
     const amount = Number(row.amount || 0);
-    return sum + (row.direction === "IN" ? amount : -amount);
-  }, 0);
+    balances[accountId] = (balances[accountId] || 0) + (row.direction === "IN" ? amount : -amount);
+  });
+  if (runtimeCache) runtimeCache.accountBalances = balances;
+  return balances;
+}
+
+function opAccountBalance_(accountId) {
+  return Number(opAccountBalances_()[String(accountId)] || 0);
 }
 
 function opAttendanceClockIn_(context, payload, request) {
