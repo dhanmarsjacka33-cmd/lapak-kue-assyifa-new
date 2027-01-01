@@ -732,3 +732,22 @@ test('Sales context changes reload the correct draft and protect unsaved product
   assert.match(sales, /await renderEmployeeSales\(root\)/);
   assert.doesNotMatch(sales.slice(sales.indexOf('$("#salesForm").addEventListener("submit"')), /state\.selectedOutletId = form\.querySelector/);
 });
+
+test('Form labels are connected to their controls after dynamic views render', () => {
+  const app = read('frontend/js/app.js');
+  assert.match(app, /function bindFieldLabels\(scope\)/);
+  assert.match(app, /label\.htmlFor = control\.id/);
+  assert.match(app, /scope\.querySelectorAll\("\.field > label, \.module-form > label"\)/);
+  assert.match(app, /bindFieldLabels\(root\)/);
+  assert.match(app, /bindFieldLabels\(\$\("#editorPanel"\)\)/);
+});
+
+test('Mobile accessibility keeps touch targets, visible keyboard focus and reduced-motion support', () => {
+  const css = read('frontend/styles.css');
+  assert.match(css, /\.small-button \{ min-height:44px; \}/);
+  assert.match(css, /\.text-link \{ min-height:44px;/);
+  assert.match(css, /:focus-visible/);
+  assert.match(css, /prefers-reduced-motion: reduce/);
+  assert.match(css, /max-width:360px/);
+  assert.match(css, /env\(safe-area-inset-bottom\)/);
+});
