@@ -170,6 +170,21 @@
               </div>
               <button class="button button-primary" id="addEntityButton" type="button">+ Tambah Lapak</button>
             </div>
+            <div class="master-list-toolbar">
+              <div class="field master-search-field">
+                <label for="masterSearch">Cari data</label>
+                <input id="masterSearch" type="search" autocomplete="off" placeholder="Cari nama, kode, kontak…">
+              </div>
+              <div class="field master-status-field">
+                <label for="masterStatusFilter">Status data</label>
+                <select id="masterStatusFilter">
+                  <option value="ALL">Semua status</option>
+                  <option value="ACTIVE">Aktif</option>
+                  <option value="INACTIVE">Tidak aktif</option>
+                </select>
+              </div>
+              <span id="masterResultCount" class="master-result-count" aria-live="polite"></span>
+            </div>
             <p class="form-error" id="workspaceError" role="alert"></p>
             <div id="entityRows" class="entity-rows"><p class="muted">Memuat data…</p></div>
 
