@@ -785,3 +785,23 @@ test('read-only menu requests have a bounded retryable timeout while mutations r
   assert.match(bridge, /Number\(options\.timeoutMs\) \|\| this\.timeoutMs/);
   assert.match(bridge, /error\.uncertain = options\.uncertain === true/);
 });
+
+
+test('master-data lists render in bounded batches and avoid rebuilding the full DOM on every search keystroke', () => {
+  const app = read('frontend/js/app.js');
+  const html = read('frontend/index.html');
+  assert.match(app, /MASTER_ROWS_PER_PAGE = 40/);
+  assert.match(app, /rows\.slice\(0, state\.masterVisibleCount\)/);
+  assert.match(app, /masterVisibleCount \+= MASTER_ROWS_PER_PAGE/);
+  assert.match(app, /new WeakMap\(\)/);
+  assert.match(app, /setTimeout\(\(\) => renderEntityRows\(true\), 160\)/);
+  assert.match(html, /id="masterLoadMoreButton"/);
+  assert.match(html, /master-load-more-wrap/);
+});
+
+test('master-data tab changes reset visible rows and never expose an unbounded result render', () => {
+  const app = read('frontend/js/app.js');
+  assert.match(app, /state\.masterVisibleCount = 40;\s*state\.view = view/);
+  assert.match(app, /state\.masterVisibleCount = 40;\s*renderEntityRows\(\)/);
+  assert.match(app, /if \(loadMore\) \{[\s\S]*?loadMore\.hidden = remaining <= 0/);
+});
