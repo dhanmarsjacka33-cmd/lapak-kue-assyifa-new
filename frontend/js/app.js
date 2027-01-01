@@ -736,10 +736,25 @@
   function showAppView(view) {
     state.activeAppView = view;
     const isAdmin = state.user && state.user.role === "ADMIN";
+    const dashboardView = view === "admin-dashboard" || view === "employee-home";
+    const overflowViews = isAdmin
+      ? ["orders", "staff", "recovery"]
+      : ["orders", "attendance", "earnings", "advance"];
+    const isOverflowView = overflowViews.indexOf(view) >= 0;
+
     document.querySelectorAll("[data-app-view]").forEach((button) => {
-      button.classList.toggle("active", button.dataset.appView === view);
+      const isActive = button.dataset.appView === view;
+      button.classList.toggle("active", isActive);
+      if (isActive) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
     });
+    document.querySelectorAll("[data-mobile-more-toggle]").forEach((button) => {
+      button.classList.toggle("active", isOverflowView);
+      button.setAttribute("aria-expanded", "false");
+    });
+    $("#pageWelcome").classList.toggle("hidden", !dashboardView);
     $("#mobileMorePanel").classList.add("hidden");
+
     if (isAdmin) {
       $("#adminWorkspace").classList.toggle("hidden", view !== "master-data");
       $("#adminOperationalPanel").classList.toggle("hidden", view === "master-data");
@@ -882,7 +897,7 @@
     const operatingProfit = Number(data.totals && data.totals.operatingProfit || 0);
     const cashConsolidated = Number(data.totals && data.totals.cashConsolidated || 0);
     const pendingCount = Number(data.pendingReports || pending.length);
-    root.innerHTML = moduleHeader("Dashboard seluruh lapak", "Pantau kondisi hari ini dan dahulukan laporan atau selisih yang perlu ditindaklanjuti.") +
+    root.innerHTML =
       '<section class="attention-section">' +
         '<div class="section-heading"><div><h2>Perlu perhatian</h2><p>Antrean yang membutuhkan pemeriksaan Admin.</p></div>' +
         '<button class="text-link" type="button" data-app-view="reports">Lihat semua laporan</button></div>' +
@@ -948,7 +963,7 @@
       { label: "Rekap harian", detail: reportStatus ? reportStatus.replace(/_/g, " ") : "Periksa dan kirim sebelum pulang", done: /SUBMITTED|APPROVED/i.test(reportStatus) }
     ];
     const completed = progress.filter((row) => row.done).length;
-    root.innerHTML = moduleHeader("Aktivitas hari ini", "Selesaikan pekerjaan lapak secara berurutan. Data keuangan usaha lain tidak ditampilkan di area karyawan.") +
+    root.innerHTML =
       '<form id="employeeContextForm" class="module-form context-card">' + moduleDateOutletFields(true) +
         '<button class="button button-quiet" type="submit">Terapkan lapak & tanggal</button></form>' +
       '<div class="employee-hero-card"><div class="employee-hero-copy"><p class="eyebrow">PENGHASILAN SAYA</p><span class="employee-earnings-value">' + money(data.myEarningsBalance || 0) + '</span><small>Saldo belum ditarik</small></div><div class="employee-hero-side"><span class="hero-side-label">STATUS LAPAK</span><strong>' + escapeHtml(item.dayStatus || "Belum dibuka") + '</strong><small>Dompet fisik ' + money(item.physicalWallet || 0) + '</small></div></div>' +
