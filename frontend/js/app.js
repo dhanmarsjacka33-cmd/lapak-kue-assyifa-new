@@ -1308,8 +1308,22 @@
     $("#salesContextForm").addEventListener("submit", async (event) => {
       event.preventDefault();
       const form = event.currentTarget;
-      state.selectedOutletId = form.querySelector('[name="outletId"]').value;
-      state.businessDate = form.querySelector('[name="businessDate"]').value;
+      const nextOutletId = form.querySelector('[name="outletId"]').value;
+      const nextBusinessDate = form.querySelector('[name="businessDate"]').value;
+      const salesForm = root.querySelector("#salesForm");
+      const hasUnsavedQuantities = products.some((product) => {
+        const input = salesForm.querySelector('[name="qty-' + product.productId + '"]');
+        const initial = Number(lines[product.productId] && lines[product.productId].quantitySold || 0);
+        return input && Number(input.value || 0) !== initial;
+      });
+      const hasUnsavedPayments =
+        Number(salesForm.querySelector('[name="cash"]').value || 0) !== Number(draft.paymentTotals && draft.paymentTotals.CASH || 0) ||
+        Number(salesForm.querySelector('[name="qris"]').value || 0) !== Number(draft.paymentTotals && draft.paymentTotals.QRIS_TF || 0);
+      const contextChanged = nextOutletId !== state.selectedOutletId || nextBusinessDate !== state.businessDate;
+      if (contextChanged && (hasUnsavedQuantities || hasUnsavedPayments) &&
+          !window.confirm("Ada perubahan penjualan yang belum disimpan. Ganti lapak/tanggal dan buang perubahan tersebut?")) return;
+      state.selectedOutletId = nextOutletId;
+      state.businessDate = nextBusinessDate;
       await renderEmployeeSales(root);
       renderSuccess("Draft penjualan untuk lapak dan tanggal yang dipilih sudah dimuat.");
     });
