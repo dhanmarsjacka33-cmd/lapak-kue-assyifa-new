@@ -657,7 +657,8 @@ test('Admin Master Data supports client-side search and active/inactive filterin
   assert.match(html, /id="masterStatusFilter"/);
   assert.match(html, /id="masterResultCount"/);
   assert.match(app, /const allRows = state\.master\[state\.view\] \|\| \[\]/);
-  assert.match(app, /getMasterSearchText\(row\)\.includes\(query\)/);\n  assert.match(app, /toLocaleLowerCase\("id"\)/);
+  assert.match(app, /getMasterSearchText\(row\)\.includes\(query\)/);
+  assert.match(app, /toLocaleLowerCase\("id"\)/);
   assert.match(app, /statusFilter === "INACTIVE"/);
   assert.match(app, /#masterSearch/);
   assert.match(css, /\.master-list-toolbar/);
