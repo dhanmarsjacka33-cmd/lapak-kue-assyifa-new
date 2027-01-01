@@ -1287,7 +1287,7 @@
     root.innerHTML = moduleHeader("Penjualan", "Catat jumlah terjual satu kali per produk. Pilih lapak dan tanggal terlebih dahulu agar draft yang dimuat sesuai konteks.") +
       '<form id="salesContextForm" class="module-form context-card">' + moduleDateOutletFields(true) +
         '<button class="button button-quiet" type="submit">Terapkan lapak & tanggal</button></form>' +
-      '<form id="salesForm" class="module-form"> +
+      '<form id="salesForm" class="module-form">' +
       '<div class="module-card"><div class="card-header"><div><h4>Jumlah terjual per produk</h4><p class="card-sub">Gunakan tombol − dan + agar input cepat dengan satu tangan.</p></div><div class="field search-field"><input id="salesProductSearch" type="search" placeholder="Cari produk…" aria-label="Cari produk"></div></div>' +
       '<div class="sale-product-list" id="saleProductList">' +
       (products.length ? products.map((product) => {
