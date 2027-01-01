@@ -997,3 +997,96 @@ input:focus, select:focus, textarea:focus { border-color: #d28a68; box-shadow: 0
   .finance-action-grid > .module-card:first-child { grid-column:auto; }
   .finance-balance-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+
+
+/* Employee workflow redesign: one-hand actions, clear status and guided steps. */
+.home-attendance-card {
+  padding:17px; border-color:#e9ddd5; background:linear-gradient(145deg,#fff,#fffaf6);
+  box-shadow:0 3px 12px rgba(63,47,35,.035);
+}
+.home-attendance-card .card-header h4 { font-size:16px; }
+.home-attendance-card .card-sub { font-size:12px; }
+.home-attendance-card .button-primary { min-height:48px; width:100%; font-size:13px; }
+.employee-hero-card { margin-top:14px; }
+.progress-overview { margin-bottom:2px; }
+.progress-overview .progress-track { height:7px; }
+.progress-item { min-height:52px; gap:10px; }
+.progress-title { font-size:13px; }
+.progress-copy { font-size:11px; }
+.progress-icon { width:27px; height:27px; border-radius:9px; }
+.employee-quick-grid .quick-card { min-height:80px; padding:12px; }
+.employee-quick-grid .quick-card strong { font-size:13px; }
+.employee-quick-grid .quick-card small { font-size:11px; }
+
+.stock-overview { grid-template-columns:repeat(2,minmax(0,1fr)); margin-bottom:14px; }
+.stock-overview .metric { min-height:82px; }
+.stock-tabs { gap:7px; padding:5px; border-color:#e4e8ed; background:#eef1f4; }
+.stock-tab { min-height:43px; padding:0 14px; border-radius:10px; color:#5d6977; font-size:12px; font-weight:750; }
+.stock-tab.active { color:var(--brand-strong); background:#fff; box-shadow:0 1px 4px rgba(30,40,50,.09); }
+.stock-tab-panel { gap:13px; }
+.stock-tab-panel .module-card { gap:14px; }
+.stock-tab-panel .card-sub { max-width:700px; font-size:12px; }
+.stock-tab-panel .form-actions { align-items:stretch; }
+.stock-tab-panel .form-actions .button { flex:1 1 auto; }
+.stock-tab-panel .source-card { padding:14px; border-radius:13px; }
+
+.sale-product-list { display:grid; }
+.product-sale-row { min-height:66px; padding:12px 2px; }
+.product-sale-row strong { font-size:13px; }
+.product-sale-row small { font-size:11px; }
+.product-sale-row input { width:58px; min-height:42px; font-size:14px; }
+.sale-row-actions { gap:8px; }
+.qty-btn { width:42px; height:42px; border-radius:12px; font-size:20px; }
+
+.stepper.closing-stepper {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px;
+  overflow:visible; margin:0 0 14px; padding:6px;
+  border:1px solid #e6eaf0; border-radius:14px; background:#fff;
+}
+.closing-stepper .step {
+  display:grid; justify-items:center; gap:5px; min-width:0; min-height:63px;
+  padding:8px 4px; border-radius:10px; font-size:10px; line-height:1.2; text-align:center; white-space:normal;
+}
+.closing-stepper .step .step-num { width:25px; height:25px; border-radius:8px; font-size:11px; }
+.closing-stepper .step.active { background:var(--brand-soft); color:var(--brand-strong); }
+.closing-stepper .step.done { background:#f0f8f3; }
+.closing-stepper .step-line { display:none; }
+.closing-step .module-card { gap:14px; }
+.closing-step .card-sub { font-size:12px; }
+.closing-step .summary-strip { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.closing-step .summary-cell { border-bottom:1px solid #edf0f3; }
+.closing-step .summary-label { font-size:10px; }
+.closing-step .summary-value { font-size:14px; overflow-wrap:anywhere; }
+.closing-step .source-card { padding:14px; }
+.closing-step .source-head strong { font-size:13px; }
+.closing-step .source-head small { font-size:11px; }
+.closing-step .source-inputs label { font-size:11px; }
+.closing-step .wizard-actions { gap:9px; }
+.closing-step .wizard-actions .button { min-height:47px; }
+
+@media (max-width:760px) {
+  .home-attendance-card { padding:14px; margin-top:12px; }
+  .employee-hero-card { margin-top:12px; }
+  .employee-quick-grid { gap:8px; }
+  .employee-quick-grid .quick-card { min-height:78px; grid-template-columns:30px minmax(0,1fr) 10px; gap:8px; padding:9px; }
+  .employee-quick-grid .quick-card strong { font-size:11px; }
+  .employee-quick-grid .quick-card small { font-size:9px; }
+  .stock-overview .metric { padding:11px; }
+  .stock-tabs { gap:4px; }
+  .stock-tab { flex:1 1 0; min-width:0; padding:0 5px; font-size:10px; white-space:normal; line-height:1.2; }
+  .sale-row-actions { gap:6px; }
+  .product-sale-row { gap:8px; }
+  .product-sale-row input { width:50px; }
+  .qty-btn { width:38px; height:40px; }
+  .closing-stepper { gap:3px; padding:4px; }
+  .closing-stepper .step { min-height:60px; padding:7px 2px; font-size:9px; }
+  .closing-stepper .step .step-num { width:23px; height:23px; }
+  .closing-step .summary-cell { padding:10px; }
+  .closing-step .source-inputs { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .closing-step .source-inputs .field:last-child { grid-column:1 / -1; }
+  .closing-step .wizard-actions {
+    position:sticky; z-index:5; bottom:calc(74px + env(safe-area-inset-bottom));
+    padding:8px; margin:0 -3px; border:1px solid #e6eaf0; border-radius:13px;
+    background:rgba(255,255,255,.96); box-shadow:0 -3px 14px rgba(25,35,45,.06);
+  }
+}
