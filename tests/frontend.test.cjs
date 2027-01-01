@@ -540,8 +540,8 @@ test('frontend blocks an outdated GAS backend before opening operational views',
   assert.match(app, /BACKEND_VERSION_MISMATCH/);
   assert.match(app, /error\.apiAction = action/);
   assert.match(app, /Backend GAS tidak memiliki route aktif untuk action/);
-  assert.match(sw, /lapak-kue-assyifa-shell-v0\.6\.3/);
-  assert.match(index, /Operasional v0\.6\.3/);
+  assert.match(sw, /lapak-kue-assyifa-shell-v0\.6\.4/);
+  assert.match(index, /Operasional v0\.6\.4/);
 });
 
 test('backend route mismatch no longer uses the misleading authentication/database placeholder', () => {
@@ -572,7 +572,8 @@ test('Independent page requests run concurrently and session restore skips redun
     const end = app.indexOf(endName, start + 1);
     assert.ok(start >= 0 && end > start, startName + ' must remain present');
     const section = app.slice(start, end);
-    assert.ok(section.includes('Promise.all('), startName + ' should load independent data in parallel');
+    const parallelLoader = startName === 'renderEmployeeHome(root)' ? 'Promise.allSettled(' : 'Promise.all(';
+    assert.ok(section.includes(parallelLoader), startName + ' should load independent data without blocking the page');
     for (const action of actions) assert.ok(section.includes(action), startName + ' must retain ' + action);
   }
 });
@@ -580,7 +581,7 @@ test('Independent page requests run concurrently and session restore skips redun
 test('PWA app shell serves cached assets immediately and keeps operational text readable', () => {
   const sw = read('frontend/sw.js');
   const css = read('frontend/styles.css');
-  assert.ok(sw.includes('v0.6.3'));
+  assert.ok(sw.includes('v0.6.4'));
   assert.ok(sw.includes('caches.match(event.request)'));
   assert.ok(sw.includes('event.waitUntil(updatePromise.catch'));
   assert.ok(css.includes('.module-form input, .module-form select, .module-form textarea'));
