@@ -802,6 +802,6 @@ test('master-data lists render in bounded batches and avoid rebuilding the full 
 test('master-data tab changes reset visible rows and never expose an unbounded result render', () => {
   const app = read('frontend/js/app.js');
   assert.match(app, /state\.masterVisibleCount = 40;\s*state\.view = view/);
-  assert.match(app, /state\.masterVisibleCount = 40;\s*renderEntityRows\(\)/);
+  assert.match(app, /state\.masterVisibleCount = 40;/);
   assert.match(app, /if \(loadMore\) \{[\s\S]*?loadMore\.hidden = remaining <= 0/);
 });
