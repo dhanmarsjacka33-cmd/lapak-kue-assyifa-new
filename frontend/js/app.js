@@ -826,17 +826,16 @@
       if (view === "admin-dashboard") await renderAdminDashboard(root);
       else if (view === "reports") await renderAdminReports(root);
       else if (view === "finance") await renderAdminFinance(root);
-        bindFieldLabels(root);
       else if (view === "staff") await renderAdminStaff(root);
-        bindFieldLabels(root);
       else if (view === "orders") renderOrdersPlaceholder(root);
       else if (view === "recovery") await renderAdminRecovery(root);
       else root.innerHTML = '<div class="empty-state">Menu belum tersedia.</div>';
     } catch (error) {
       root.innerHTML = moduleHeader("Terjadi kendala", "Permintaan belum berhasil.") +
         '<div class="callout">' + escapeHtml(error.message) + '</div>' + moduleMessageHtml();
+    } finally {
+      bindFieldLabels(root);
     }
-    bindFieldLabels(root);
   }
 
   async function renderEmployeeView(view) {
@@ -845,15 +844,10 @@
     root.innerHTML = '<div class="empty-state">Memuat…</div>';
     try {
       if (view === "employee-home") await renderEmployeeHome(root);
-        bindFieldLabels(root);
       else if (view === "attendance") await renderEmployeeAttendance(root);
-        bindFieldLabels(root);
       else if (view === "stock") await renderEmployeeStock(root);
-        bindFieldLabels(root);
       else if (view === "sales") await renderEmployeeSales(root);
-        bindFieldLabels(root);
       else if (view === "closing") await renderEmployeeClosing(root);
-          bindFieldLabels(root);
       else if (view === "advance") renderEmployeeAdvance(root);
       else if (view === "earnings") await renderEmployeeEarnings(root);
       else if (view === "orders") renderOrdersPlaceholder(root);
@@ -861,8 +855,9 @@
     } catch (error) {
       root.innerHTML = moduleHeader("Terjadi kendala", "Permintaan belum berhasil.") +
         '<div class="callout">' + escapeHtml(error.message) + '</div>' + moduleMessageHtml();
+    } finally {
+      bindFieldLabels(root);
     }
-    bindFieldLabels(root);
   }
 
   async function renderAdminRecovery(root) {
