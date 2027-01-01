@@ -540,8 +540,8 @@ test('frontend blocks an outdated GAS backend before opening operational views',
   assert.match(app, /BACKEND_VERSION_MISMATCH/);
   assert.match(app, /error\.apiAction = action/);
   assert.match(app, /Backend GAS tidak memiliki route aktif untuk action/);
-  assert.match(sw, /lapak-kue-assyifa-shell-v0\.6\.2/);
-  assert.match(index, /Operasional v0\.6\.2/);
+  assert.match(sw, /lapak-kue-assyifa-shell-v0\.6\.3/);
+  assert.match(index, /Operasional v0\.6\.3/);
 });
 
 test('backend route mismatch no longer uses the misleading authentication/database placeholder', () => {
