@@ -69,16 +69,19 @@ function mdAudit_(user, action, table, id, beforeValue, afterValue, requestId) {
 }
 
 function masterOutletsList_(context, payload) {
-  const includeInactive = String(context.user.role) === "ADMIN" && isTrue_(payload.includeInactive);
+  const isAdmin = String(context.user.role) === "ADMIN";
+  const includeInactive = isAdmin && isTrue_(payload.includeInactive);
+  const allowedOutletIds = isAdmin ? null : employeeAccessibleOutletIds_(context.user);
+  const balances = typeof opAccountBalances_ === "function" ? opAccountBalances_() : {};
   return dbReadObjects_("Outlets").filter(function (row) {
     if (!includeInactive && !isTrue_(row.is_active)) return false;
-    return String(context.user.role) === "ADMIN" || employeeCanAccessOutlet_(context.user, row.outlet_id);
+    return isAdmin || allowedOutletIds[String(row.outlet_id)] === true;
   }).map(function (row) {
     return {
       outletId: String(row.outlet_id), outletCode: String(row.outlet_code),
       outletName: String(row.outlet_name), address: String(row.address || ""),
       timezone: String(row.timezone || APP_CONFIG.TIMEZONE), active: isTrue_(row.is_active),
-      walletBalance: row.wallet_account_id && typeof opAccountBalance_ === "function" ? opAccountBalance_(row.wallet_account_id) : 0
+      walletBalance: row.wallet_account_id ? Number(balances[String(row.wallet_account_id)] || 0) : 0
     };
   });
 }
@@ -133,15 +136,38 @@ function masterEmployeesList_(context, payload) {
   const access = dbReadObjects_("EmployeeOutletAccess");
   const outlets = dbReadObjects_("Outlets");
   const rates = dbReadObjects_("EmployeeCompensationTerms");
+  const today = mdToday_();
+  const userByEmployee = Object.create(null);
+  const outletById = Object.create(null);
+  const accessByEmployee = Object.create(null);
+  const ratesByEmployee = Object.create(null);
+
+  users.forEach(function (item) {
+    const id = String(item.employee_id || "");
+    if (id && !userByEmployee[id]) userByEmployee[id] = item;
+  });
+  outlets.forEach(function (item) { outletById[String(item.outlet_id)] = item; });
+  access.forEach(function (item) {
+    if (!isTrue_(item.is_active) || (item.valid_to && dateOnly_(item.valid_to) < today)) return;
+    const id = String(item.employee_id);
+    if (!accessByEmployee[id]) accessByEmployee[id] = [];
+    accessByEmployee[id].push(item);
+  });
+  rates.forEach(function (item) {
+    if (item.valid_to) return;
+    const id = String(item.employee_id);
+    if (!ratesByEmployee[id]) ratesByEmployee[id] = [];
+    ratesByEmployee[id].push(item);
+  });
+
   return dbReadObjects_("Employees").filter(function (employee) {
     return !status || status === "ALL" || String(employee.employment_status) === status;
   }).map(function (employee) {
-    const user = users.filter(function (item) { return String(item.employee_id) === String(employee.employee_id); })[0] || null;
-    const assigned = access.filter(function (item) {
-      return String(item.employee_id) === String(employee.employee_id) && isTrue_(item.is_active) && (!item.valid_to || dateOnly_(item.valid_to) >= mdToday_());
-    });
+    const employeeId = String(employee.employee_id);
+    const user = userByEmployee[employeeId] || null;
+    const assigned = accessByEmployee[employeeId] || [];
     return {
-      employeeId: String(employee.employee_id), employeeCode: String(employee.employee_code),
+      employeeId: employeeId, employeeCode: String(employee.employee_code),
       name: String(employee.full_name), phone: String(employee.phone || ""),
       status: String(employee.employment_status), startDate: dateOnly_(employee.start_date),
       endDate: dateOnly_(employee.end_date), notes: String(employee.notes || ""),
@@ -149,12 +175,10 @@ function masterEmployeesList_(context, payload) {
       userActive: user ? isTrue_(user.is_active) : false,
       outletIds: assigned.map(function (item) { return String(item.outlet_id); }),
       outletNames: assigned.map(function (item) {
-        const outlet = outlets.filter(function (o) { return String(o.outlet_id) === String(item.outlet_id); })[0];
+        const outlet = outletById[String(item.outlet_id)];
         return outlet ? String(outlet.outlet_name) : "";
       }).filter(Boolean),
-      payRates: rates.filter(function (item) {
-        return String(item.employee_id) === String(employee.employee_id) && !item.valid_to;
-      }).map(function (item) {
+      payRates: (ratesByEmployee[employeeId] || []).map(function (item) {
         return { outletId: String(item.outlet_id), fullDayRate: Number(item.full_day_rate || 0), halfDayRate: Number(item.half_day_rate || 0), validFrom: dateOnly_(item.valid_from) };
       })
     };
