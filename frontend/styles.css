@@ -1090,3 +1090,13 @@ input:focus, select:focus, textarea:focus { border-color: #d28a68; box-shadow: 0
     background:rgba(255,255,255,.96); box-shadow:0 -3px 14px rgba(25,35,45,.06);
   }
 }
+
+
+/* Applied context selectors on Employee workflow pages. */
+.context-card { align-items:end; }
+.context-card .button { min-width:190px; }
+.context-card .inline-fields { min-width:0; }
+@media (max-width:760px) {
+  .context-card { padding:11px; }
+  .context-card .button { width:100%; min-width:0; }
+}
