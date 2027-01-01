@@ -81,23 +81,26 @@ function opStockBalance_(receiptId, includeRequestId) {
 }
 
 function opStockForOutlet_(outletId, includeRequestId) {
-  const products = dbReadObjects_("Products");
-  const suppliers = dbReadObjects_("Suppliers");
+  const productById = Object.create(null);
+  const supplierById = Object.create(null);
+  dbReadObjects_("Products").forEach(function (row) { productById[String(row.product_id)] = row; });
+  dbReadObjects_("Suppliers").forEach(function (row) { supplierById[String(row.supplier_id)] = row; });
   const receipts = opReadCommitted_("StockReceipts").filter(function (row) { return String(row.outlet_id) === String(outletId); });
   const committed = opCommittedRequestMap_();
-  const balances = {};
+  const balances = Object.create(null);
   dbReadObjects_("StockMovements").forEach(function (movement) {
     if (committed[String(movement.request_id)] || (includeRequestId && String(movement.request_id) === String(includeRequestId))) {
       const id = String(movement.receipt_id);
       balances[id] = (balances[id] || 0) + Number(movement.qty_delta || 0);
     }
   });
-  return receipts.map(function (receipt) {
+  const result = [];
+  receipts.forEach(function (receipt) {
     const balance = Number(balances[String(receipt.receipt_id)] || 0);
-    if (balance <= 0) return null;
-    const product = products.filter(function (row) { return String(row.product_id) === String(receipt.product_id); })[0];
-    const supplier = suppliers.filter(function (row) { return String(row.supplier_id) === String(receipt.supplier_id); })[0];
-    return {
+    if (balance <= 0) return;
+    const product = productById[String(receipt.product_id)];
+    const supplier = supplierById[String(receipt.supplier_id)];
+    result.push({
       stockReceiptId: String(receipt.receipt_id), outletDayId: String(receipt.outlet_day_id),
       productId: String(receipt.product_id), productName: product ? String(product.product_name) : "(produk tidak ditemukan)",
       supplierId: String(receipt.supplier_id || ""), supplierName: supplier ? String(supplier.supplier_name) : "Tanpa supplier eksternal",
@@ -106,8 +109,9 @@ function opStockForOutlet_(outletId, includeRequestId) {
       supplierEntitlement: receipt.supplier_entitlement_snapshot === "" ? null : Number(receipt.supplier_entitlement_snapshot || 0),
       leftoverPolicy: String(receipt.leftover_policy_snapshot), quantityReceived: Number(receipt.qty_received || 0),
       quantityAvailable: balance, receivedAt: String(receipt.received_at || "")
-    };
-  }).filter(Boolean);
+    });
+  });
+  return result;
 }
 
 function opEnsureMoneyAccount_(accountType, outletId) {
@@ -207,11 +211,13 @@ function opAttendanceMine_(context, payload) {
   const fromDate = mdDate_(payload.fromDate, "Tanggal awal", "2000-01-01");
   const toDate = mdDate_(payload.toDate, "Tanggal akhir", mdToday_());
   if (fromDate > toDate) throw appError_("VALIDATION_ERROR", "Tanggal awal tidak boleh melebihi tanggal akhir.");
+  const outletById = Object.create(null);
+  dbReadObjects_("Outlets").forEach(function (outlet) { outletById[String(outlet.outlet_id)] = outlet; });
   return opReadCommitted_("Attendances").filter(function (row) {
     const date = String(row.business_date).slice(0, 10);
     return String(row.employee_id) === String(context.user.employee_id) && date >= fromDate && date <= toDate;
   }).map(function (row) {
-    const outlet = mdFind_("Outlets", "outlet_id", row.outlet_id);
+    const outlet = outletById[String(row.outlet_id)];
     return { attendanceId: String(row.attendance_id), outletId: String(row.outlet_id), outletName: outlet ? String(outlet.outlet_name) : "", businessDate: String(row.business_date).slice(0, 10), shiftType: String(row.shift_type), clockInAt: String(row.clock_in_at), clockOutAt: String(row.clock_out_at || ""), status: String(row.status), note: String(row.note || "") };
   }).sort(function (a, b) { return b.businessDate.localeCompare(a.businessDate); });
 }
@@ -335,22 +341,37 @@ function opSalesDraftGet_(context, payload) {
   }).sort(function (a, b) { return String(b.created_at).localeCompare(String(a.created_at)); })[0];
   if (!sales) return { outletId: outletId, businessDate: date, outletDayId: day.outlet_day_id, dailySalesId: null, status: "EMPTY", paymentTotals: { CASH: 0, QRIS_TF: 0 }, productLines: [], stock: opStockForOutlet_(outletId) };
   const lines = opReadCommitted_("DailySalesLines").filter(function (row) { return String(row.daily_sales_id) === String(sales.daily_sales_id); });
-  const allocations = opReadCommitted_("SalesSourceAllocations");
-  const products = dbReadObjects_("Products");
-  const paymentRows = opReadCommitted_("DailyPaymentBreakdown").filter(function (row) { return String(row.daily_sales_id) === String(sales.daily_sales_id); });
+  const productById = Object.create(null);
+  dbReadObjects_("Products").forEach(function (product) { productById[String(product.product_id)] = product; });
+  const allocationsByLine = Object.create(null);
+  opReadCommitted_("SalesSourceAllocations").forEach(function (allocation) {
+    const id = String(allocation.sales_line_id);
+    if (!allocationsByLine[id]) allocationsByLine[id] = [];
+    allocationsByLine[id].push(allocation);
+  });
+  const paymentTotals = { CASH: 0, QRIS_TF: 0 };
+  const paymentSeen = Object.create(null);
+  opReadCommitted_("DailyPaymentBreakdown").forEach(function (row) {
+    if (String(row.daily_sales_id) !== String(sales.daily_sales_id)) return;
+    const channel = String(row.channel);
+    if ((channel === "CASH" || channel === "QRIS_TF") && !paymentSeen[channel]) {
+      paymentTotals[channel] = Number(row.amount || 0);
+      paymentSeen[channel] = true;
+    }
+  });
   return {
     outletId: outletId, businessDate: date, outletDayId: day.outlet_day_id,
     dailySalesId: sales.daily_sales_id, status: sales.status,
     grossSalesAmount: Number(sales.gross_sales_amount || 0), totalQtySold: Number(sales.total_qty_sold || 0),
-    paymentTotals: { CASH: Number((paymentRows.filter((r) => r.channel === "CASH")[0] || {}).amount || 0), QRIS_TF: Number((paymentRows.filter((r) => r.channel === "QRIS_TF")[0] || {}).amount || 0) },
+    paymentTotals: paymentTotals,
     productLines: lines.map(function (line) {
-      const product = products.filter(function (p) { return String(p.product_id) === String(line.product_id); })[0];
+      const product = productById[String(line.product_id)];
       return {
         productId: String(line.product_id), productName: product ? String(product.product_name) : "",
         quantitySold: Number(line.qty_sold || 0), unitSellingPrice: Number(line.unit_selling_price_snapshot || 0),
         grossSalesAmount: Number(line.gross_sales_amount || 0),
-        sourceAllocations: allocations.filter(function (a) { return String(a.sales_line_id) === String(line.sales_line_id); }).map(function (a) {
-          return { stockReceiptId: String(a.receipt_id), quantity: Number(a.allocated_qty || 0) };
+        sourceAllocations: (allocationsByLine[String(line.sales_line_id)] || []).map(function (allocation) {
+          return { stockReceiptId: String(allocation.receipt_id), quantity: Number(allocation.allocated_qty || 0) };
         })
       };
     }),
@@ -891,10 +912,12 @@ function opReportsDailyList_(context, payload) {
   const fromDate = mdDate_(payload.fromDate, "Tanggal awal", "2000-01-01");
   const toDate = mdDate_(payload.toDate, "Tanggal akhir", mdToday_());
   if (fromDate > toDate) throw appError_("VALIDATION_ERROR", "Tanggal awal tidak boleh melebihi tanggal akhir.");
-  const days = dbReadObjects_("OutletDays");
-  const outlets = dbReadObjects_("Outlets");
+  const dayById = Object.create(null);
+  const outletById = Object.create(null);
+  dbReadObjects_("OutletDays").forEach(function (day) { dayById[String(day.outlet_day_id)] = day; });
+  dbReadObjects_("Outlets").forEach(function (outlet) { outletById[String(outlet.outlet_id)] = outlet; });
   return opReadCommitted_("DailyReports").filter(function (report) {
-    const day = days.filter(function (item) { return String(item.outlet_day_id) === String(report.outlet_day_id); })[0];
+    const day = dayById[String(report.outlet_day_id)];
     if (!day) return false;
     const date = dateOnly_(day.business_date);
     if (date < fromDate || date > toDate) return false;
@@ -902,8 +925,8 @@ function opReportsDailyList_(context, payload) {
     if (payload.status && String(report.status) !== String(payload.status)) return false;
     return true;
   }).map(function (report) {
-    const day = days.filter(function (item) { return String(item.outlet_day_id) === String(report.outlet_day_id); })[0];
-    const outlet = outlets.filter(function (item) { return String(item.outlet_id) === String(day.outlet_id); })[0];
+    const day = dayById[String(report.outlet_day_id)];
+    const outlet = outletById[String(day.outlet_id)];
     let snapshot = {};
     try { snapshot = JSON.parse(report.snapshot_json || "{}"); } catch (error) {}
     return { reportId: String(report.daily_report_id), outletId: String(day.outlet_id), outletName: outlet ? String(outlet.outlet_name) : "", businessDate: dateOnly_(day.business_date), revision: Number(report.revision_no || 0), status: String(report.status), grossSalesAmount: Number(snapshot.grossSalesAmount || (snapshot.report && snapshot.report.grossSalesAmount) || 0), submittedAt: String(report.submitted_at || ""), rejectionReason: String(report.rejection_reason || "") };
